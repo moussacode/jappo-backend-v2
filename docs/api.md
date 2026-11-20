@@ -1,6 +1,6 @@
 # JAPPO : architecture de l'API v1 (étape 4)
 
-Statut : proposition, à valider avant le design system (étape 5).
+Statut : validé (20/11/2026), avec les décisions du § 13.
 Sources : `docs/produit.md` (rôles, parcours, droits) et `docs/modele-donnees.md` (schéma).
 
 ---
@@ -134,7 +134,7 @@ Details** (RFC 9457), type `application/problem+json` :
 
 ```json
 {
-  "type": "https://jappo.app/errors/validation-failed",
+  "type": "about:blank",
   "title": "Certaines informations sont invalides.",
   "status": 422,
   "code": "VALIDATION_FAILED",
@@ -146,6 +146,9 @@ Details** (RFC 9457), type `application/problem+json` :
 }
 ```
 
+- `type` : `APP_ERROR_BASE_URL` + le code en minuscules avec tirets (ex. `…/validation-failed`) si la
+  variable est définie ; sinon `about:blank`, la valeur neutre prévue par la RFC 9457. Le front-end
+  ne s'appuie jamais sur `type`, seulement sur `code`.
 - `title` et `message` sont en français, prêts à afficher ; `code` est stable, pour le
   front-end ; `traceId` relie l'erreur aux journaux. Jamais de trace technique ni de message SQL.
 
@@ -497,10 +500,10 @@ requête, `@Authorize` sur chaque route.
 
 ---
 
-## 13. Questions ouvertes
+## 13. Décisions
 
-| # | Question | Proposition |
+| # | Question | Décision |
 |---|---|---|
-| Q1 | Le service `jappo-voice` est appelé directement par le front-end, sans authentification. | Hors refonte ; en production, le placer derrière le reverse proxy avec la même vérification de jeton, ou le désactiver jusqu'à son remplacement. |
-| Q2 | Faut-il un domaine pour les URL `type` des erreurs ? | Utiliser le domaine final dès qu'il est connu ; `https://jappo.app/errors/…` en attendant. |
-| Q3 | Durées des jetons (15 minutes, 14 jours). | Valeurs proposées ; réglables par variables d'environnement. |
+| Q1 | `jappo-voice` est appelé directement par le front-end, sans authentification. | **Désactivé en production** jusqu'à son remplacement. Le front-end masque les fonctions vocales quand l'adresse du service n'est pas configurée. En local, il reste utilisable. |
+| Q2 | Base des URL `type` des erreurs. | Variable d'environnement **`APP_ERROR_BASE_URL`**, sans valeur par défaut liée à un domaine : non définie, `type` vaut `about:blank` (§ 5). |
+| Q3 | Durées des jetons. | **15 minutes** (accès) et **14 jours** (renouvellement), réglables par variables d'environnement (`JWT_ACCESS_TTL`, `JWT_REFRESH_TTL`). |
