@@ -1,0 +1,74 @@
+package sn.jappo.auth.api.dto;
+
+import jakarta.validation.constraints.Email;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Size;
+import sn.jappo.auth.app.MeService;
+import sn.jappo.auth.domain.UserAccount;
+import sn.jappo.organization.domain.MemberRole;
+
+import java.time.Instant;
+import java.util.List;
+import java.util.UUID;
+
+/** Corps des requêtes et réponses du module d'authentification et de « Mon compte ». */
+public final class AuthDtos {
+
+    private AuthDtos() {
+    }
+
+    public record SignupRequest(
+            @NotBlank @Size(max = 100) String firstName,
+            @NotBlank @Size(max = 100) String lastName,
+            @NotBlank @Email @Size(max = 254) String email,
+            @NotBlank @Size(max = 128) String password,
+            @NotBlank @Size(max = 150) String organizationName) {
+    }
+
+    public record LoginRequest(@NotBlank @Size(max = 254) String email, @NotBlank @Size(max = 128) String password) {
+    }
+
+    public record GoogleRequest(@NotBlank @Size(max = 4096) String idToken) {
+    }
+
+    public record EmailRequest(@NotBlank @Email @Size(max = 254) String email) {
+    }
+
+    public record TokenRequest(@NotBlank @Size(max = 100) String token) {
+    }
+
+    public record ResetPasswordRequest(@NotBlank @Size(max = 100) String token, @NotBlank @Size(max = 128) String password) {
+    }
+
+    public record UpdateMeRequest(@NotBlank @Size(max = 100) String firstName, @NotBlank @Size(max = 100) String lastName) {
+    }
+
+    public record ChangePasswordRequest(@NotBlank @Size(max = 128) String currentPassword,
+                                        @NotBlank @Size(max = 128) String newPassword) {
+    }
+
+    /** Message de confirmation, identique que le compte existe ou non. */
+    public record Accepted(String message) {
+    }
+
+    public record SessionResponse(String accessToken, long expiresIn, UUID userId) {
+    }
+
+    public record MembershipResponse(UUID organizationId, String organizationName, String organizationSlug,
+                                     UUID memberId, MemberRole role) {
+        static MembershipResponse of(MeService.Membership m) {
+            return new MembershipResponse(m.organizationId(), m.organizationName(), m.organizationSlug(), m.memberId(), m.role());
+        }
+    }
+
+    public record MeResponse(UUID id, String email, String firstName, String lastName, String locale,
+                             boolean emailVerified, boolean superAdmin, Instant createdAt,
+                             List<MembershipResponse> memberships) {
+        public static MeResponse of(MeService.Me me) {
+            UserAccount u = me.user();
+            return new MeResponse(u.getId(), u.getEmail(), u.getFirstName(), u.getLastName(), u.getLocale(),
+                    u.getEmailVerifiedAt() != null, u.getPlatformRole() == UserAccount.PlatformRole.SUPER_ADMIN,
+                    u.getCreatedAt(), me.memberships().stream().map(MembershipResponse::of).toList());
+        }
+    }
+}

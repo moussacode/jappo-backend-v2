@@ -1,0 +1,42 @@
+package sn.jappo.shared.security;
+
+import sn.jappo.organization.domain.MemberRole;
+
+import java.util.EnumSet;
+import java.util.Set;
+
+import static sn.jappo.organization.domain.MemberRole.ADMIN;
+import static sn.jappo.organization.domain.MemberRole.FACILITATOR;
+import static sn.jappo.organization.domain.MemberRole.PARTICIPANT;
+
+/**
+ * Actions protégées des routes /orgs/{orgId}/… et rôles autorisés au niveau de la route.
+ * Les règles qui dépendent de l'objet (auteur d'une invitation, coach d'une cohorte…)
+ * sont vérifiées ensuite par la politique d'accès du module. Tableau de référence :
+ * docs/api.md, § 8.
+ */
+public enum Action {
+    ORGANIZATION_VIEW(ADMIN, FACILITATOR, PARTICIPANT),
+    ORGANIZATION_UPDATE(ADMIN),
+    MEMBER_LIST(ADMIN, FACILITATOR),
+    MEMBER_VIEW(ADMIN, FACILITATOR),
+    MEMBER_UPDATE(ADMIN),
+    MEMBER_REMOVE(ADMIN),
+    INVITATION_LIST(ADMIN, FACILITATOR),
+    INVITATION_CREATE(ADMIN, FACILITATOR),
+    INVITATION_MANAGE(ADMIN, FACILITATOR);
+
+    private final Set<MemberRole> roles;
+
+    Action(MemberRole first, MemberRole... others) {
+        this.roles = EnumSet.of(first, others);
+    }
+
+    public boolean allows(MemberRole role) {
+        return roles.contains(role);
+    }
+
+    public Set<MemberRole> roles() {
+        return roles;
+    }
+}
