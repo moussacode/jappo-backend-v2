@@ -147,6 +147,27 @@ class CohortFlowTest extends IntegrationTest {
     }
 
     @Test
+    void fiche_d_un_projet_visible_par_l_admin_le_coach_de_la_cohorte_et_le_porteur() throws Exception {
+        Account coach = invite(admin, "FACILITATOR");
+        Account otherCoach = invite(admin, "FACILITATOR");
+        JsonNode cohort = launch(program, "Cohorte A", today().minusDays(2), coach.memberId().toString());
+        JsonNode otherCohort = launch(program, "Cohorte B", today().minusDays(2));
+        Account holder = joinCohort(admin, id(cohort), "AgriFresh");
+        Account stranger = joinCohort(admin, id(otherCohort), "Autre projet");
+        String enrollment = get(admin, "/cohorts/" + id(cohort) + "/enrollments", 200).get("items").get(0).get("id").asString();
+        String project = get(admin, "/cohorts/" + id(cohort) + "/enrollments", 200).get("items").get(0).get("projectId").asString();
+
+        JsonNode detail = get(admin, "/enrollments/" + enrollment, 200);
+        assertThat(detail.get("project").get("title").asString()).isEqualTo("AgriFresh");
+        assertThat(detail.get("steps").size()).isEqualTo(2);
+        assertThat(detail.get("path").get(0).get("cohortId").asString()).isEqualTo(id(cohort));
+        get(coach, "/enrollments/" + enrollment, 200);
+        get(holder, "/projects/" + project, 200);
+        get(otherCoach, "/enrollments/" + enrollment, 404);
+        get(stranger, "/enrollments/" + enrollment, 404);
+    }
+
+    @Test
     void un_coach_ne_voit_et_n_invite_que_dans_ses_cohortes() throws Exception {
         Account coach = invite(admin, "FACILITATOR");
         JsonNode mine = launch(program, "Cohorte du coach", today(), coach.memberId().toString());

@@ -66,7 +66,8 @@ public class TrackingService {
     }
 
     /** Une participation du chemin du projet : « Pré-incubation ✓ → Incubation (en cours) ». */
-    public record PathItem(UUID enrollmentId, String programTitle, String cohortName, Enrollment.Status status) {
+    public record PathItem(UUID enrollmentId, UUID programId, String programTitle, UUID cohortId, String cohortName,
+                           Enrollment.Status status) {
     }
 
     public record Journey(Project project, Cohort cohort, Program program, Program nextProgram, EnrollmentView view,
@@ -189,20 +190,43 @@ public class TrackingService {
         List<Journey> result = new ArrayList<>();
         for (Project project : mine) {
             List<Enrollment> history = byProject.getOrDefault(project.getId(), List.of());
-            if (history.isEmpty()) continue;
-            Enrollment latest = history.getLast();
-            Cohort cohort = cohorts.findById(latest.getCohortId()).orElseThrow(ApiException::notFound);
-            Program program = programs.findById(cohort.getProgramId()).orElseThrow(ApiException::notFound);
-            Program next = program.getNextProgramId() == null ? null : programs.findById(program.getNextProgramId()).orElse(null);
-            EnrollmentView view = new EnrollmentView(latest, project, progress(latest, cohort));
-            List<PathItem> path = history.stream().map(e -> {
-                Cohort c = e.getCohortId().equals(cohort.getId()) ? cohort : cohorts.findById(e.getCohortId()).orElseThrow(ApiException::notFound);
-                String title = programs.findById(c.getProgramId()).map(Program::getTitle).orElse("");
-                return new PathItem(e.getId(), title, c.getName(), e.status());
-            }).toList();
-            result.add(new Journey(project, cohort, program, next, view, path));
+            if (!history.isEmpty()) result.add(build(project, history.getLast(), history));
         }
         return result;
+    }
+
+    /**
+     * Fiche d'une participation (docs/api.md, § 8.5, GET /enrollments/{id}) : projet, porteurs, chemin,
+     * progression étape par étape. Admin, coach de la cohorte, ou porteur du projet ; sinon 404.
+     */
+    @Transactional(readOnly = true)
+    public Journey enrollment(CurrentMember current, UUID enrollmentId) {
+        Enrollment enrollment = enrollments.findById(enrollmentId).orElseThrow(ApiException::notFound);
+        Cohort cohort = cohorts.findById(enrollment.getCohortId()).orElseThrow(ApiException::notFound);
+        Project project = projects.findById(enrollment.getProjectId()).orElseThrow(ApiException::notFound);
+        if (!project.isHeldBy(current.memberId()) && !policy.canSee(current, cohort)) throw ApiException.notFound();
+        return build(project, enrollment, enrollments.findAllByProjectIdInOrderByStartedAt(List.of(project.getId())));
+    }
+
+    /** Fiche d'un projet : sa participation la plus récente. */
+    @Transactional(readOnly = true)
+    public Journey project(CurrentMember current, UUID projectId) {
+        List<Enrollment> history = enrollments.findAllByProjectIdInOrderByStartedAt(List.of(projectId));
+        if (history.isEmpty()) throw ApiException.notFound();
+        return enrollment(current, history.getLast().getId());
+    }
+
+    private Journey build(Project project, Enrollment shown, List<Enrollment> history) {
+        Cohort cohort = cohorts.findById(shown.getCohortId()).orElseThrow(ApiException::notFound);
+        Program program = programs.findById(cohort.getProgramId()).orElseThrow(ApiException::notFound);
+        Program next = program.getNextProgramId() == null ? null : programs.findById(program.getNextProgramId()).orElse(null);
+        EnrollmentView view = new EnrollmentView(shown, project, progress(shown, cohort));
+        List<PathItem> path = history.stream().map(e -> {
+            Cohort c = e.getCohortId().equals(cohort.getId()) ? cohort : cohorts.findById(e.getCohortId()).orElseThrow(ApiException::notFound);
+            String title = programs.findById(c.getProgramId()).map(Program::getTitle).orElse("");
+            return new PathItem(e.getId(), c.getProgramId(), title, c.getId(), c.getName(), e.status());
+        }).toList();
+        return new Journey(project, cohort, program, next, view, path);
     }
 
     // ------------------------------------------------------------------ activités marquées faites

@@ -53,6 +53,26 @@ public class JourneyController {
         return Map.of("items", items.stream().map(j -> JourneyItem.of(j, names, today)).toList());
     }
 
+    @Operation(summary = "Une participation", description = "Projet, porteurs, chemin, progression par étape. Admin, coach de la cohorte, porteur.")
+    @Authorize(Action.PROGRESS_TRACK)
+    @GetMapping("/enrollments/{enrollmentId}")
+    public JourneyItem enrollment(@PathVariable UUID orgId, @PathVariable UUID enrollmentId) {
+        return item(tracking.enrollment(CurrentMember.require(), enrollmentId));
+    }
+
+    @Operation(summary = "Un projet", description = "Sa participation la plus récente, avec son chemin.")
+    @Authorize(Action.PROGRESS_TRACK)
+    @GetMapping("/projects/{projectId}")
+    public JourneyItem project(@PathVariable UUID orgId, @PathVariable UUID projectId) {
+        return item(tracking.project(CurrentMember.require(), projectId));
+    }
+
+    private JourneyItem item(TrackingService.Journey j) {
+        Set<UUID> ids = new HashSet<>(j.project().holderIds());
+        ids.addAll(j.cohort().facilitatorIds());
+        return JourneyItem.of(j, people.of(ids), cohorts.today());
+    }
+
     @Operation(summary = "Marquer une activité faite", description = "Activité sans livrable : porteur, coach de la cohorte ou admin.")
     @Authorize(Action.PROGRESS_TRACK)
     @PutMapping("/enrollments/{enrollmentId}/completions/{activityId}")
