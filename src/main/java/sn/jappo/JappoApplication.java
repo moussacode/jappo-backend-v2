@@ -17,9 +17,12 @@ import org.springframework.scheduling.annotation.EnableScheduling;
 public class JappoApplication {
 
     public static void main(String[] args) {
-        // Le .env local (jamais versionné) est chargé en propriétés système.
+        // Le .env local (jamais versionné) complète l'environnement : une variable déjà définie
+        // (serveur, script de lancement) garde sa valeur.
         Dotenv.configure().ignoreIfMissing().load()
                 .entries()
+                .stream()
+                .filter(e -> System.getenv(e.getKey()) == null)
                 .forEach(e -> System.setProperty(e.getKey(), e.getValue()));
         SpringApplication.run(JappoApplication.class, args);
     }
