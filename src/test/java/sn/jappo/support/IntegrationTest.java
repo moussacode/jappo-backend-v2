@@ -22,6 +22,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 
 /**
  * Base des tests d'intégration : application complète, MySQL réel, MockMvc.
@@ -148,6 +149,10 @@ public abstract class IntegrationTest {
 
     protected static MockHttpServletRequestBuilder patchRequest(String url) {
         return patch(url);
+    }
+
+    protected static MockHttpServletRequestBuilder putRequest(String url) {
+        return put(url);
     }
 
     protected static MockHttpServletRequestBuilder deleteRequest(String url) {

@@ -24,7 +24,13 @@ public enum Action {
     MEMBER_REMOVE(ADMIN),
     INVITATION_LIST(ADMIN, FACILITATOR),
     INVITATION_CREATE(ADMIN, FACILITATOR),
-    INVITATION_MANAGE(ADMIN, FACILITATOR);
+    INVITATION_MANAGE(ADMIN, FACILITATOR),
+    /** Voir les programmes et leur contenu. */
+    PROGRAM_VIEW(ADMIN, FACILITATOR),
+    /** Créer, renommer, chaîner, dupliquer, archiver, supprimer un programme ; choisir ses éditeurs. */
+    PROGRAM_MANAGE(ADMIN),
+    /** Modifier les étapes et activités : l'admin, ou un coach éditeur du programme (ProgramPolicy). */
+    CONTENT_EDIT(ADMIN, FACILITATOR);
 
     private final Set<MemberRole> roles;
 

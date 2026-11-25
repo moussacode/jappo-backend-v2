@@ -18,6 +18,8 @@ public final class OrganizationRepositories {
 
     public interface OrganizationRepository extends JpaRepository<Organization, UUID> {
         boolean existsBySlug(String slug);
+
+        Optional<Organization> findBySlug(String slug);
     }
 
     public interface MemberRepository extends JpaRepository<Member, UUID> {

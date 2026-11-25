@@ -282,6 +282,19 @@ Sauf indication, les chemins commencent par `/api/v1/orgs/{orgId}`. Dans la colo
 | POST | `/activities/{id}/restore` | A, C·é | Annuler |
 | PUT | `/activities/{id}/resources` | A, C·é | Ressources jointes |
 
+Précisions de l'étape 7 (implémentation) :
+- Les `PATCH` d'un programme, d'une étape et d'une activité reçoivent **l'état complet** de leurs
+  champs modifiables : un champ absent vaut « vide ». C'est ce qu'envoie l'enregistrement au fil
+  de la saisie, et c'est la seule façon d'effacer un champ (échéance, livrable attendu). Le `PATCH`
+  d'un programme exige `version`.
+- `GET /programs/{id}` renvoie `canEditContent` (la personne peut-elle modifier le contenu) et
+  les compteurs `stepCount`, `activityCount`, `deliverableCount`. `GET /programs` renvoie aussi
+  les compteurs.
+- `GET /programs/{id}/content` renvoie `{ programId, canEdit, items: [étapes avec leurs activités] }` ;
+  les déplacements (`/move`) renvoient le même objet, réordonné.
+- `GET /programs/{id}/dashboard` et `PUT /activities/{id}/resources` arrivent avec les cohortes et
+  la bibliothèque de ressources.
+
 ### 8.4 Cohortes
 
 | Méthode | Chemin | Droits | Rôle |
