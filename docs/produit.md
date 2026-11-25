@@ -487,6 +487,17 @@ change pas.
 **Onglet Contenu** : l'éditeur décrit au § 5.2. Le menu « … » du programme donne : Renommer,
 Programme suivant, Coachs éditeurs, Dupliquer, Archiver.
 
+**Navigation entre cohortes (décision du 25/11/2026, demande du client)** : sous l'en-tête du
+programme, une barre d'onglets façon tableur : *Vue d'ensemble*, *Contenu*, puis **une feuille par
+cohorte** en cours ou à venir (les terminées derrière « Terminées »), et « + » pour en lancer une.
+Une cohorte s'ouvre **en pleine largeur** à la place du contenu, et non plus en panneau :
+état de la cohorte (chiffres clés, répartition par étape, alertes, échéances des 7 jours), projets
+en **cartes ou en liste** (choix mémorisé), invitations, planning, réglages. Passer d'une feuille à
+l'autre est instantané (données en cache, mises à jour en arrière-plan) ; au clavier :
+Alt + Page suivante / Page précédente. Chaque feuille a son adresse
+(`/programmes/{id}/cohortes/{cohortId}`). Un clic sur un projet ouvre son **aperçu** à droite, un
+double-clic sa **fiche en pleine page** (`/projets/{id}`, avec fil d'Ariane).
+
 ### 7.2 L'écran Projets en détail
 
 - **Colonnes disponibles** : projet, porteurs, programme, cohorte, étape en cours, progression,
@@ -502,6 +513,10 @@ Programme suivant, Coachs éditeurs, Dupliquer, Archiver.
   le panneau.
 
 ### 7.3 Panneaux
+
+Tous les panneaux se ferment par le bouton ×, par Échap (où que soit le focus) et par un clic à
+l'extérieur. Cliquer un autre élément de la même liste change le contenu du panneau sans le fermer.
+Le panneau Cohorte est remplacé par la vue Cohorte en pleine largeur (§ 7.1).
 
 | Panneau | Ouvert depuis | Contenu |
 |---|---|---|
