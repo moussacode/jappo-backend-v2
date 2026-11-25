@@ -18,8 +18,6 @@ class CohortFlowTest extends IntegrationTest {
 
     private Account admin;
     private String program;
-    private String workshop; // activité sans livrable de la 1re étape
-    private String task;     // activité avec livrable de la 1re étape
 
     @BeforeEach
     void structure() throws Exception {
@@ -27,8 +25,8 @@ class CohortFlowTest extends IntegrationTest {
         program = id(post(admin, "/programs", "{\"title\":\"Pré-incubation\"}", 201));
         String step1 = id(post(admin, "/programs/" + program + "/steps", "{\"title\":\"Idée\"}", 201));
         String step2 = id(post(admin, "/programs/" + program + "/steps", "{\"title\":\"Prototype\"}", 201));
-        workshop = id(post(admin, "/steps/" + step1 + "/activities", "{\"title\":\"Atelier idéation\",\"kind\":\"WORKSHOP\",\"dueOffsetDays\":7}", 201));
-        task = id(post(admin, "/steps/" + step1 + "/activities", "{\"title\":\"Problème\",\"kind\":\"TASK\",\"deliverableFormat\":\"TEXT\"}", 201));
+        post(admin, "/steps/" + step1 + "/activities", "{\"title\":\"Atelier idéation\",\"kind\":\"WORKSHOP\",\"dueOffsetDays\":7}", 201);
+        post(admin, "/steps/" + step1 + "/activities", "{\"title\":\"Problème\",\"kind\":\"TASK\",\"deliverableFormat\":\"TEXT\"}", 201);
         post(admin, "/steps/" + step2 + "/activities", "{\"title\":\"Pitch\",\"kind\":\"SESSION\"}", 201);
     }
 
@@ -126,11 +124,11 @@ class CohortFlowTest extends IntegrationTest {
         JsonNode journey = get(fatou, "/my-journey", 200).get("items").get(0);
         String enrollmentId = journey.get("enrollment").get("id").asString();
         assertThat(journey.get("steps").size()).isEqualTo(2);
-        JsonNode done = json(perform(putRequest(org(fatou, "/enrollments/" + enrollmentId + "/completions/" + workshopIn(fatou, journey))),
+        JsonNode done = json(perform(putRequest(org(fatou, "/enrollments/" + enrollmentId + "/completions/" + activityId(journey, "Atelier idéation"))),
                 fatou.accessToken(), null, 200));
         assertThat(done.get("progress").asInt()).isEqualTo(33); // 1 sur 3 obligatoires
         assertThat(done.get("lateCount").asInt()).isZero();
-        perform(putRequest(org(fatou, "/enrollments/" + enrollmentId + "/completions/" + taskIn(journey))), fatou.accessToken(), null, 409);
+        perform(putRequest(org(fatou, "/enrollments/" + enrollmentId + "/completions/" + activityId(journey, "Problème"))), fatou.accessToken(), null, 409);
 
         // Tableau de bord du programme : le projet est à l'étape « Idée » (la tâche à livrable reste à faire)
         JsonNode dashboard = get(admin, "/programs/" + program + "/dashboard", 200);
@@ -139,14 +137,6 @@ class CohortFlowTest extends IntegrationTest {
 
         // Un entrepreneur ne voit pas la liste des cohortes
         get(fatou, "/cohorts", 403);
-    }
-
-    private String workshopIn(Account who, JsonNode journey) {
-        return activityId(journey, "Atelier idéation");
-    }
-
-    private String taskIn(JsonNode journey) {
-        return activityId(journey, "Problème");
     }
 
     private static String activityId(JsonNode journey, String title) {

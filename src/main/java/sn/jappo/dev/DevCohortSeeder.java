@@ -15,6 +15,7 @@ import sn.jappo.cohort.domain.Cohort;
 import sn.jappo.cohort.domain.CohortActivity;
 import sn.jappo.cohort.domain.CohortRepositories.CohortActivityRepository;
 import sn.jappo.cohort.domain.CohortRepositories.CohortRepository;
+import sn.jappo.cohort.domain.CohortRepositories.CohortStepRepository;
 import sn.jappo.cohort.domain.Enrollment;
 import sn.jappo.organization.domain.Member;
 import sn.jappo.organization.domain.MemberRole;
@@ -59,12 +60,14 @@ public class DevCohortSeeder implements ApplicationRunner {
     private final ProgramRepository programs;
     private final CohortRepository cohortRepository;
     private final CohortActivityRepository cohortActivities;
+    private final CohortStepRepository cohortSteps;
     private final CohortService cohorts;
     private final TransactionTemplate transaction;
     private final Clock clock;
 
     public DevCohortSeeder(OrganizationRepository organizations, UserAccountRepository users, MemberRepository members,
                            ProgramRepository programs, CohortRepository cohortRepository, CohortActivityRepository cohortActivities,
+                           CohortStepRepository cohortSteps,
                            CohortService cohorts, PlatformTransactionManager transactionManager,
                            Clock clock) {
         this.organizations = organizations;
@@ -73,6 +76,7 @@ public class DevCohortSeeder implements ApplicationRunner {
         this.programs = programs;
         this.cohortRepository = cohortRepository;
         this.cohortActivities = cohortActivities;
+        this.cohortSteps = cohortSteps;
         this.cohorts = cohorts;
         this.transaction = new TransactionTemplate(transactionManager);
         this.clock = clock;
@@ -97,8 +101,14 @@ public class DevCohortSeeder implements ApplicationRunner {
             cohorts.launch(as, inc.getId(), "Cohorte 2026", today.minusDays(20), today.plusDays(160), Set.of(ibrahima));
 
             // Les entrepreneurs rejoignent la 2026-B ; quelques ateliers sont déjà faits.
-            List<CohortActivity> content = cohortActivities.findAllByCohortIdAndDeletedAtIsNullOrderByPosition(b.getId());
-            List<CohortActivity> workshops = content.stream().filter(a -> a.getDeliverableFormat() == null).toList();
+            // Activités sans livrable, dans l'ordre du parcours (étape, puis position dans l'étape).
+            Map<UUID, Integer> stepOrder = cohortSteps.findAllByCohortIdOrderByPosition(b.getId()).stream()
+                    .collect(java.util.stream.Collectors.toMap(s2 -> s2.getId(), s2 -> s2.getPosition()));
+            List<CohortActivity> workshops = cohortActivities.findAllByCohortIdAndDeletedAtIsNullOrderByPosition(b.getId()).stream()
+                    .filter(a -> a.getDeliverableFormat() == null)
+                    .sorted(java.util.Comparator.comparing((CohortActivity a) -> stepOrder.get(a.getCohortStepId()))
+                            .thenComparingInt(CohortActivity::getPosition))
+                    .toList();
             int i = 0;
             for (Map.Entry<String, String> entry : PROJECTS.entrySet().stream().sorted(Map.Entry.comparingByValue()).toList()) {
                 Member participant = member(entry.getKey());
