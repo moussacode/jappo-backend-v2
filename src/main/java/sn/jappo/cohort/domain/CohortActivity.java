@@ -1,0 +1,132 @@
+package sn.jappo.cohort.domain;
+
+import jakarta.persistence.Column;
+import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
+import jakarta.persistence.Table;
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.type.SqlTypes;
+import sn.jappo.program.domain.Activity;
+import sn.jappo.shared.domain.TenantEntity;
+
+import java.time.Instant;
+import java.time.LocalDate;
+import java.util.UUID;
+
+/**
+ * Activité du contenu d'une cohorte : copiée du programme (PROGRAM), propre à la cohorte (COHORT),
+ * ou ponctuelle pour un projet (ENROLLMENT). Son échéance effective : la date ajustée à la main si
+ * elle existe, sinon le début de la cohorte + N jours.
+ */
+@Entity
+@Table(name = "cohort_activity")
+public class CohortActivity extends TenantEntity {
+
+    public enum Origin { PROGRAM, COHORT, ENROLLMENT }
+
+    @Column(name = "cohort_id", nullable = false, updatable = false)
+    private UUID cohortId;
+
+    @Column(name = "cohort_step_id", nullable = false)
+    private UUID cohortStepId;
+
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false, updatable = false)
+    private Origin origin;
+
+    @Column(name = "source_activity_id", updatable = false)
+    private UUID sourceActivityId;
+
+    @Column(name = "enrollment_id", updatable = false)
+    private UUID enrollmentId;
+
+    @Column(nullable = false, length = 200)
+    private String title;
+
+    @Column(columnDefinition = "mediumtext")
+    private String description;
+
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false)
+    private Activity.Kind kind;
+
+    @Column(nullable = false)
+    private boolean required;
+
+    @JdbcTypeCode(SqlTypes.SMALLINT)
+    @Column(name = "due_offset_days")
+    private Integer dueOffsetDays;
+
+    @Column(name = "due_date_override")
+    private LocalDate dueDateOverride;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "deliverable_format")
+    private Activity.DeliverableFormat deliverableFormat;
+
+    @Column(name = "document_template_id")
+    private UUID documentTemplateId;
+
+    @JdbcTypeCode(SqlTypes.SMALLINT)
+    @Column(nullable = false)
+    private int position;
+
+    @Column(name = "detached_at")
+    private Instant detachedAt;
+
+    @Column(name = "deleted_at")
+    private Instant deletedAt;
+
+    protected CohortActivity() {
+    }
+
+    /** Copie d'une activité du programme, au lancement de la cohorte. */
+    public static CohortActivity copyOf(Activity source, UUID cohortId, UUID cohortStepId) {
+        CohortActivity a = new CohortActivity();
+        a.cohortId = cohortId;
+        a.cohortStepId = cohortStepId;
+        a.origin = Origin.PROGRAM;
+        a.sourceActivityId = source.getId();
+        a.title = source.getTitle();
+        a.description = source.getDescription();
+        a.kind = source.getKind();
+        a.required = source.isRequired();
+        a.dueOffsetDays = source.getDueOffsetDays();
+        a.deliverableFormat = source.getDeliverableFormat();
+        a.documentTemplateId = source.getDocumentTemplateId();
+        a.position = source.getPosition();
+        return a;
+    }
+
+    /** Échéance effective, ou null si l'activité n'en a pas. */
+    public LocalDate dueDate(LocalDate cohortStart) {
+        if (dueDateOverride != null) return dueDateOverride;
+        return dueOffsetDays == null ? null : cohortStart.plusDays(dueOffsetDays);
+    }
+
+    public void overrideDueDate(LocalDate date) { this.dueDateOverride = date; }
+
+    /** Visible pour cette participation : tout le contenu commun, et ses seules activités ponctuelles. */
+    public boolean appliesTo(UUID enrollment) {
+        return origin != Origin.ENROLLMENT || enrollmentId.equals(enrollment);
+    }
+
+    public boolean isLive() { return deletedAt == null; }
+
+    public UUID getCohortId() { return cohortId; }
+    public UUID getCohortStepId() { return cohortStepId; }
+    public Origin getOrigin() { return origin; }
+    public UUID getSourceActivityId() { return sourceActivityId; }
+    public UUID getEnrollmentId() { return enrollmentId; }
+    public String getTitle() { return title; }
+    public String getDescription() { return description; }
+    public Activity.Kind getKind() { return kind; }
+    public boolean isRequired() { return required; }
+    public Integer getDueOffsetDays() { return dueOffsetDays; }
+    public LocalDate getDueDateOverride() { return dueDateOverride; }
+    public Activity.DeliverableFormat getDeliverableFormat() { return deliverableFormat; }
+    public UUID getDocumentTemplateId() { return documentTemplateId; }
+    public int getPosition() { return position; }
+    public Instant getDetachedAt() { return detachedAt; }
+}

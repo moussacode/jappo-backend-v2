@@ -1,0 +1,285 @@
+package sn.jappo.cohort.app;
+
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import sn.jappo.cohort.domain.Cohort;
+import sn.jappo.cohort.domain.CohortActivity;
+import sn.jappo.cohort.domain.CohortRepositories.CohortActivityRepository;
+import sn.jappo.cohort.domain.CohortRepositories.CohortRepository;
+import sn.jappo.cohort.domain.CohortRepositories.CohortStepRepository;
+import sn.jappo.cohort.domain.CohortRepositories.EnrollmentRepository;
+import sn.jappo.cohort.domain.CohortRepositories.ProjectRepository;
+import sn.jappo.cohort.domain.CohortStep;
+import sn.jappo.cohort.domain.Enrollment;
+import sn.jappo.cohort.domain.Project;
+import sn.jappo.organization.domain.MemberRole;
+import sn.jappo.organization.domain.OrganizationRepositories.OrganizationRepository;
+import sn.jappo.program.domain.Program;
+import sn.jappo.program.domain.ProgramRepositories.ProgramRepository;
+import sn.jappo.program.domain.ProgramRepositories.StepRepository;
+import sn.jappo.program.domain.Step;
+import sn.jappo.shared.error.ApiException;
+import sn.jappo.shared.security.CurrentMember;
+import sn.jappo.shared.tenant.TenantContext;
+
+import java.time.Clock;
+import java.time.LocalDate;
+import java.time.ZoneId;
+import java.time.temporal.ChronoUnit;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.OptionalDouble;
+import java.util.Set;
+import java.util.UUID;
+import java.util.function.Function;
+import java.util.stream.Collectors;
+
+/**
+ * Suivi : progression des projets d'une cohorte, tableau de bord d'un programme, Mon parcours,
+ * et activités marquées faites. Tout se calcule (Progress), rien n'est stocké.
+ */
+@Service
+public class TrackingService {
+
+    /** Participation avec son projet et sa progression calculée. */
+    public record EnrollmentView(Enrollment enrollment, Project project, Progress.Result progress) {
+    }
+
+    /** Cohorte avec ses compteurs, pour les listes et le tableau de bord. */
+    public record CohortSummary(Cohort cohort, Cohort.Status status, int projectCount, Integer averageProgress, int lateCount) {
+    }
+
+    public record StepDistribution(UUID stepId, String title, int projects) {
+    }
+
+    public record Alert(String type, UUID cohortId, String cohortName, UUID enrollmentId, String projectName, String detail, long days) {
+    }
+
+    public record Dashboard(Program program, List<CohortSummary> cohorts, List<StepDistribution> distribution, int finished,
+                            List<Alert> alerts) {
+    }
+
+    public record CohortContent(Cohort cohort, List<CohortStep> steps, List<CohortActivity> activities) {
+    }
+
+    /** Une participation du chemin du projet : « Pré-incubation ✓ → Incubation (en cours) ». */
+    public record PathItem(UUID enrollmentId, String programTitle, String cohortName, Enrollment.Status status) {
+    }
+
+    public record Journey(Project project, Cohort cohort, Program program, Program nextProgram, EnrollmentView view,
+                          List<PathItem> path) {
+    }
+
+    private final CohortService cohortService;
+    private final CohortRepository cohorts;
+    private final CohortStepRepository cohortSteps;
+    private final CohortActivityRepository cohortActivities;
+    private final ProjectRepository projects;
+    private final EnrollmentRepository enrollments;
+    private final ProgramRepository programs;
+    private final StepRepository steps;
+    private final OrganizationRepository organizations;
+    private final CohortPolicy policy;
+    private final Clock clock;
+
+    public TrackingService(CohortService cohortService, CohortRepository cohorts, CohortStepRepository cohortSteps,
+                           CohortActivityRepository cohortActivities, ProjectRepository projects, EnrollmentRepository enrollments,
+                           ProgramRepository programs, StepRepository steps, OrganizationRepository organizations,
+                           CohortPolicy policy, Clock clock) {
+        this.cohortService = cohortService;
+        this.cohorts = cohorts;
+        this.cohortSteps = cohortSteps;
+        this.cohortActivities = cohortActivities;
+        this.projects = projects;
+        this.enrollments = enrollments;
+        this.programs = programs;
+        this.steps = steps;
+        this.organizations = organizations;
+        this.policy = policy;
+        this.clock = clock;
+    }
+
+    // ------------------------------------------------------------------ cohorte
+
+    @Transactional(readOnly = true)
+    public CohortContent content(CurrentMember current, UUID cohortId) {
+        Cohort cohort = cohorts.findById(cohortId).orElseThrow(ApiException::notFound);
+        if (!policy.canSee(current, cohort) && !participates(current, cohort)) throw ApiException.notFound();
+        List<CohortActivity> list = cohortActivities.findAllByCohortIdAndDeletedAtIsNullOrderByPosition(cohortId);
+        if (current.is(MemberRole.PARTICIPANT)) {
+            Set<UUID> mine = myEnrollmentIds(current, cohortId);
+            list = list.stream().filter(a -> a.getOrigin() != CohortActivity.Origin.ENROLLMENT || mine.contains(a.getEnrollmentId())).toList();
+        }
+        return new CohortContent(cohort, cohortSteps.findAllByCohortIdOrderByPosition(cohortId), list);
+    }
+
+    /** Projets de la cohorte, du moins avancé au plus avancé parmi ceux en cours, puis les autres. */
+    @Transactional(readOnly = true)
+    public List<EnrollmentView> enrollments(CurrentMember current, UUID cohortId) {
+        Cohort cohort = cohortService.get(current, cohortId);
+        return views(List.of(cohort)).getOrDefault(cohortId, List.of());
+    }
+
+    @Transactional(readOnly = true)
+    public List<CohortSummary> summaries(List<Cohort> list) {
+        Map<UUID, List<EnrollmentView>> views = views(list);
+        LocalDate today = cohortService.today();
+        return list.stream().map(c -> summary(c, views.getOrDefault(c.getId(), List.of()), today)).toList();
+    }
+
+    // ------------------------------------------------------------------ tableau de bord d'un programme
+
+    /**
+     * En une réponse (docs/produit.md, § 7.1) : cohortes avec leurs compteurs, répartition des projets
+     * en cours par étape, alertes (retards, blocages). Un coach n'y voit que ses cohortes.
+     */
+    @Transactional(readOnly = true)
+    public Dashboard dashboard(CurrentMember current, UUID programId, UUID cohortFilter) {
+        Program program = programs.findById(programId).filter(p -> !p.isDeleted()).orElseThrow(ApiException::notFound);
+        List<Cohort> visible = cohortService.list(current, programId, null);
+        Map<UUID, List<EnrollmentView>> views = views(visible);
+        LocalDate today = cohortService.today();
+        List<CohortSummary> summaries = visible.stream().map(c -> summary(c, views.getOrDefault(c.getId(), List.of()), today)).toList();
+
+        int stalledThreshold = organizations.findById(TenantContext.require()).map(o -> o.getStalledThresholdDays()).orElse(21);
+        Map<UUID, Integer> byStep = new LinkedHashMap<>();
+        int finished = 0;
+        List<Alert> alerts = new ArrayList<>();
+        for (Cohort cohort : visible) {
+            if (cohortFilter != null && !cohort.getId().equals(cohortFilter)) continue;
+            if (cohort.status(today) != Cohort.Status.IN_PROGRESS) continue;
+            for (EnrollmentView v : views.getOrDefault(cohort.getId(), List.of())) {
+                if (!v.enrollment().isActive()) continue;
+                Progress.Result p = v.progress();
+                if (p.finished()) finished++;
+                else byStep.merge(p.currentStep().getSourceStepId(), 1, Integer::sum);
+                for (Progress.StepStatus s : p.steps()) {
+                    for (Progress.ActivityStatus a : s.activities()) {
+                        if (a.state() == Progress.ActivityState.LATE) {
+                            alerts.add(new Alert("LATE", cohort.getId(), cohort.getName(), v.enrollment().getId(), v.project().getName(),
+                                    a.activity().getTitle(), ChronoUnit.DAYS.between(a.dueDate(), today)));
+                        }
+                    }
+                }
+                if (!p.finished() && p.daysInStep() > stalledThreshold) {
+                    alerts.add(new Alert("STALLED", cohort.getId(), cohort.getName(), v.enrollment().getId(), v.project().getName(),
+                            p.currentStep().getTitle(), p.daysInStep()));
+                }
+            }
+        }
+        alerts.sort(Comparator.comparingLong(Alert::days).reversed());
+        List<StepDistribution> distribution = steps.findAllByProgramIdAndDeletedAtIsNullOrderByPosition(programId).stream()
+                .map((Step s) -> new StepDistribution(s.getId(), s.getTitle(), byStep.getOrDefault(s.getId(), 0)))
+                .toList();
+        return new Dashboard(program, summaries, distribution, finished, alerts);
+    }
+
+    // ------------------------------------------------------------------ Mon parcours
+
+    /** Les projets de l'entrepreneur, avec leur participation la plus récente et sa progression. */
+    @Transactional(readOnly = true)
+    public List<Journey> journey(CurrentMember current) {
+        List<Project> mine = projects.findAllByHolder(current.memberId());
+        if (mine.isEmpty()) return List.of();
+        Map<UUID, List<Enrollment>> byProject = enrollments.findAllByProjectIdInOrderByStartedAt(mine.stream().map(Project::getId).toList())
+                .stream().collect(Collectors.groupingBy(Enrollment::getProjectId));
+        List<Journey> result = new ArrayList<>();
+        for (Project project : mine) {
+            List<Enrollment> history = byProject.getOrDefault(project.getId(), List.of());
+            if (history.isEmpty()) continue;
+            Enrollment latest = history.getLast();
+            Cohort cohort = cohorts.findById(latest.getCohortId()).orElseThrow(ApiException::notFound);
+            Program program = programs.findById(cohort.getProgramId()).orElseThrow(ApiException::notFound);
+            Program next = program.getNextProgramId() == null ? null : programs.findById(program.getNextProgramId()).orElse(null);
+            EnrollmentView view = new EnrollmentView(latest, project, progress(latest, cohort));
+            List<PathItem> path = history.stream().map(e -> {
+                Cohort c = e.getCohortId().equals(cohort.getId()) ? cohort : cohorts.findById(e.getCohortId()).orElseThrow(ApiException::notFound);
+                String title = programs.findById(c.getProgramId()).map(Program::getTitle).orElse("");
+                return new PathItem(e.getId(), title, c.getName(), e.status());
+            }).toList();
+            result.add(new Journey(project, cohort, program, next, view, path));
+        }
+        return result;
+    }
+
+    // ------------------------------------------------------------------ activités marquées faites
+
+    /** Activité sans livrable : un porteur du projet, un coach de la cohorte ou l'admin la marque faite. */
+    @Transactional
+    public EnrollmentView setCompleted(CurrentMember current, UUID enrollmentId, UUID cohortActivityId, boolean done) {
+        Enrollment enrollment = enrollments.findById(enrollmentId).orElseThrow(ApiException::notFound);
+        Cohort cohort = cohorts.findById(enrollment.getCohortId()).orElseThrow(ApiException::notFound);
+        Project project = projects.findById(enrollment.getProjectId()).orElseThrow(ApiException::notFound);
+        boolean holder = project.isHeldBy(current.memberId());
+        if (!holder && !policy.canSee(current, cohort)) throw ApiException.notFound();
+        if (!enrollment.isActive()) throw ApiException.conflict("INVALID_TRANSITION", "Cette participation est terminée.");
+        CohortActivity activity = cohortActivities.findById(cohortActivityId)
+                .filter(a -> a.isLive() && a.getCohortId().equals(cohort.getId()) && a.appliesTo(enrollmentId))
+                .orElseThrow(ApiException::notFound);
+        if (activity.getDeliverableFormat() != null) {
+            throw ApiException.conflict("INVALID_TRANSITION", "Cette activité se termine quand son livrable est validé.");
+        }
+        if (done) enrollment.complete(activity.getId(), current.memberId(), clock.instant(), current.organizationId());
+        else enrollment.uncomplete(activity.getId());
+        enrollments.flush();
+        return new EnrollmentView(enrollment, project, progress(enrollment, cohort));
+    }
+
+    // ------------------------------------------------------------------ interne
+
+    private Map<UUID, List<EnrollmentView>> views(List<Cohort> list) {
+        if (list.isEmpty()) return Map.of();
+        List<UUID> ids = list.stream().map(Cohort::getId).toList();
+        Map<UUID, Cohort> byId = list.stream().collect(Collectors.toMap(Cohort::getId, Function.identity()));
+        Map<UUID, List<CohortStep>> stepsByCohort = cohortSteps.findAllByCohortIdIn(ids).stream().collect(Collectors.groupingBy(CohortStep::getCohortId));
+        Map<UUID, List<CohortActivity>> activitiesByCohort = cohortActivities.findAllByCohortIdInAndDeletedAtIsNull(ids).stream()
+                .collect(Collectors.groupingBy(CohortActivity::getCohortId));
+        List<Enrollment> all = enrollments.findAllByCohortIdIn(ids);
+        Map<UUID, Project> projectsById = projects.findAllById(all.stream().map(Enrollment::getProjectId).distinct().toList()).stream()
+                .collect(Collectors.toMap(Project::getId, Function.identity()));
+        LocalDate today = cohortService.today();
+        ZoneId zone = cohortService.zone();
+        Map<UUID, List<EnrollmentView>> result = new LinkedHashMap<>();
+        for (Enrollment e : all) {
+            Cohort cohort = byId.get(e.getCohortId());
+            Progress.Result progress = Progress.of(e, stepsByCohort.getOrDefault(cohort.getId(), List.of()),
+                    activitiesByCohort.getOrDefault(cohort.getId(), List.of()), cohort.getStartDate(), today, zone);
+            result.computeIfAbsent(cohort.getId(), k -> new ArrayList<>()).add(new EnrollmentView(e, projectsById.get(e.getProjectId()), progress));
+        }
+        result.values().forEach(v -> v.sort(Comparator
+                .comparing((EnrollmentView x) -> !x.enrollment().isActive())
+                .thenComparingInt(x -> x.progress().percent())
+                .thenComparing(x -> x.project().getName())));
+        return result;
+    }
+
+    private Progress.Result progress(Enrollment enrollment, Cohort cohort) {
+        return Progress.of(enrollment, cohortSteps.findAllByCohortIdOrderByPosition(cohort.getId()),
+                cohortActivities.findAllByCohortIdAndDeletedAtIsNullOrderByPosition(cohort.getId()),
+                cohort.getStartDate(), cohortService.today(), cohortService.zone());
+    }
+
+    private static CohortSummary summary(Cohort cohort, List<EnrollmentView> views, LocalDate today) {
+        List<EnrollmentView> counted = views.stream()
+                .filter(v -> cohort.isClosed() ? v.enrollment().getOutcome() != Enrollment.Outcome.DROPPED : v.enrollment().isActive())
+                .toList();
+        OptionalDouble average = counted.stream().mapToInt(v -> v.progress().percent()).average();
+        int late = views.stream().filter(v -> v.enrollment().isActive()).mapToInt(v -> v.progress().lateCount()).sum();
+        return new CohortSummary(cohort, cohort.status(today), views.size(),
+                average.isPresent() ? (int) Math.round(average.getAsDouble()) : null, cohort.status(today) == Cohort.Status.UPCOMING ? 0 : late);
+    }
+
+    private boolean participates(CurrentMember current, Cohort cohort) {
+        return current.is(MemberRole.PARTICIPANT) && !myEnrollmentIds(current, cohort.getId()).isEmpty();
+    }
+
+    private Set<UUID> myEnrollmentIds(CurrentMember current, UUID cohortId) {
+        List<UUID> mine = projects.findAllByHolder(current.memberId()).stream().map(Project::getId).toList();
+        if (mine.isEmpty()) return Set.of();
+        return enrollments.findAllByProjectIdInOrderByStartedAt(mine).stream()
+                .filter(e -> e.getCohortId().equals(cohortId)).map(Enrollment::getId).collect(Collectors.toSet());
+    }
+}

@@ -58,7 +58,8 @@ public final class OrganizationRepositories {
                 select i from Invitation i
                 where (:open = false or (i.acceptedAt is null and i.revokedAt is null))
                   and (:invitedBy is null or i.invitedByMemberId = :invitedBy)
+                  and (:cohortId is null or i.cohortId = :cohortId)
                 """)
-        Page<Invitation> search(boolean open, UUID invitedBy, Pageable pageable);
+        Page<Invitation> search(boolean open, UUID invitedBy, UUID cohortId, Pageable pageable);
     }
 }

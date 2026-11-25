@@ -30,7 +30,17 @@ public enum Action {
     /** Créer, renommer, chaîner, dupliquer, archiver, supprimer un programme ; choisir ses éditeurs. */
     PROGRAM_MANAGE(ADMIN),
     /** Modifier les étapes et activités : l'admin, ou un coach éditeur du programme (ProgramPolicy). */
-    CONTENT_EDIT(ADMIN, FACILITATOR);
+    CONTENT_EDIT(ADMIN, FACILITATOR),
+    /** Voir les cohortes (le coach : les siennes, CohortPolicy) et leurs projets. */
+    COHORT_VIEW(ADMIN, FACILITATOR),
+    /** Lancer, modifier, clore, supprimer une cohorte ; choisir ses coachs. */
+    COHORT_MANAGE(ADMIN),
+    /** Ajuster le planning (échéances) : l'admin et les coachs de la cohorte. */
+    COHORT_PLAN(ADMIN, FACILITATOR),
+    /** Suivre une participation : contenu de la cohorte, activités marquées faites (porteur, coach, admin). */
+    PROGRESS_TRACK(ADMIN, FACILITATOR, PARTICIPANT),
+    /** Mon parcours. */
+    JOURNEY_VIEW(PARTICIPANT);
 
     private final Set<MemberRole> roles;
 

@@ -42,8 +42,9 @@ class RoleMatrixTest extends IntegrationTest {
                 new Case("PATCH membre", a -> patchRequest(org(a, "/members" + unknown)), "{\"role\":\"FACILITATOR\"}", 404, 403, 403),
                 new Case("DELETE membre", a -> deleteRequest(org(a, "/members" + unknown)), null, 404, 403, 403),
                 new Case("GET invitations", a -> getRequest(org(a, "/invitations")), null, 200, 200, 403),
+                // Sans cohorte : un coach n'invite des entrepreneurs que dans ses cohortes (CohortFlowTest).
                 new Case("POST invitation entrepreneur", a -> postRequest(org(a, "/invitations")),
-                        "{\"items\":[{\"email\":\"" + uniqueEmail("m") + "\",\"role\":\"PARTICIPANT\"}]}", 201, 201, 403),
+                        "{\"items\":[{\"email\":\"" + uniqueEmail("m") + "\",\"role\":\"PARTICIPANT\"}]}", 201, 403, 403),
                 new Case("POST invitation coach", a -> postRequest(org(a, "/invitations")),
                         "{\"items\":[{\"email\":\"" + uniqueEmail("c") + "\",\"role\":\"FACILITATOR\"}]}", 201, 403, 403),
                 new Case("POST renvoyer", a -> postRequest(org(a, "/invitations" + unknown + "/resend")), null, 404, 404, 403),

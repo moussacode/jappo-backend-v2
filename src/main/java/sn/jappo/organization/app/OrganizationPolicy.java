@@ -8,6 +8,7 @@ import sn.jappo.shared.security.CurrentMember;
 
 import java.util.EnumSet;
 import java.util.Set;
+import java.util.UUID;
 
 /**
  * Politique d'accès du module Structure : les règles qui dépendent de l'objet, après le
@@ -16,11 +17,16 @@ import java.util.Set;
 @Component
 public class OrganizationPolicy {
 
-    /** L'admin invite tout le monde ; un coach n'invite que des entrepreneurs. */
-    public void checkCanInvite(CurrentMember member, MemberRole role) {
+    /**
+     * L'admin invite tout le monde ; un coach n'invite que des entrepreneurs, dans une de ses
+     * cohortes (vérifiée ensuite par le module Cohortes).
+     */
+    public void checkCanInvite(CurrentMember member, MemberRole role, UUID cohortId) {
         if (member.is(MemberRole.ADMIN)) return;
-        if (member.is(MemberRole.FACILITATOR) && role == MemberRole.PARTICIPANT) return;
-        throw ApiException.forbidden("Un coach ne peut inviter que des entrepreneurs.");
+        if (member.is(MemberRole.FACILITATOR) && role == MemberRole.PARTICIPANT && cohortId != null) return;
+        throw ApiException.forbidden(role == MemberRole.PARTICIPANT
+                ? "Un coach invite des entrepreneurs depuis l'une de ses cohortes."
+                : "Un coach ne peut inviter que des entrepreneurs.");
     }
 
     /** Renvoyer ou annuler : l'admin, ou la personne qui a invité. */

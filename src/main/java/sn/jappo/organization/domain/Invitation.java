@@ -62,8 +62,15 @@ public class Invitation extends TenantEntity {
 
     public Invitation(String email, MemberRole role, String proposedProjectName, UUID invitedByMemberId,
                       String tokenHash, Instant expiresAt) {
+        this(email, role, null, proposedProjectName, invitedByMemberId, tokenHash, expiresAt);
+    }
+
+    /** Entrepreneur invité dans une cohorte : son projet et sa participation seront créés à l'acceptation. */
+    public Invitation(String email, MemberRole role, UUID cohortId, String proposedProjectName, UUID invitedByMemberId,
+                      String tokenHash, Instant expiresAt) {
         this.email = UserAccount.normalizeEmail(email);
         this.role = role;
+        this.cohortId = role == MemberRole.PARTICIPANT ? cohortId : null;
         this.proposedProjectName = role == MemberRole.PARTICIPANT ? proposedProjectName : null;
         this.invitedByMemberId = invitedByMemberId;
         this.tokenHash = tokenHash;

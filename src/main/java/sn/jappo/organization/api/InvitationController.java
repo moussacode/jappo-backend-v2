@@ -50,11 +50,12 @@ public class InvitationController {
     @GetMapping
     public PageResponse<InvitationResponse> list(@PathVariable UUID orgId,
                                                  @RequestParam(defaultValue = "true") boolean open,
+                                                 @RequestParam(required = false) UUID cohortId,
                                                  @RequestParam(required = false) Integer page,
                                                  @RequestParam(required = false) Integer size,
                                                  @RequestParam(required = false) List<String> sort) {
         var pageable = PageResponse.pageable(page, size, sort, SORTS, Sort.by(Sort.Order.desc("createdAt")));
-        return PageResponse.of(invitations.list(CurrentMember.require(), open, pageable),
+        return PageResponse.of(invitations.list(CurrentMember.require(), open, cohortId, pageable),
                 i -> InvitationResponse.of(i, clock.instant()));
     }
 
@@ -63,7 +64,7 @@ public class InvitationController {
     @PostMapping
     public ResponseEntity<InvitationResults> create(@PathVariable UUID orgId, @Valid @RequestBody CreateInvitationsRequest body) {
         var results = invitations.create(CurrentMember.require(), body.items().stream()
-                .map(i -> new InvitationService.NewInvitation(i.email(), i.role(), i.proposedProjectName()))
+                .map(i -> new InvitationService.NewInvitation(i.email(), i.role(), i.proposedProjectName(), i.cohortId()))
                 .toList());
         return ResponseEntity.status(HttpStatus.CREATED)
                 .body(new InvitationResults(results.stream().map(r -> InvitationResult.of(r, clock.instant())).toList()));

@@ -62,17 +62,17 @@ public final class OrganizationDtos {
     }
 
     public record InvitationItem(@NotBlank @Email @Size(max = 254) String email, @NotNull MemberRole role,
-                                 @Size(max = 150) String proposedProjectName) {
+                                 @Size(max = 150) String proposedProjectName, UUID cohortId) {
     }
 
     public record CreateInvitationsRequest(@NotEmpty @Size(max = 100) List<@Valid InvitationItem> items) {
     }
 
-    public record InvitationResponse(UUID id, String email, MemberRole role, Invitation.Status status,
+    public record InvitationResponse(UUID id, String email, MemberRole role, Invitation.Status status, UUID cohortId,
                                      String proposedProjectName, UUID invitedByMemberId, Instant expiresAt,
                                      Instant acceptedAt, Instant createdAt) {
         public static InvitationResponse of(Invitation i, Instant now) {
-            return new InvitationResponse(i.getId(), i.getEmail(), i.getRole(), i.status(now), i.getProposedProjectName(),
+            return new InvitationResponse(i.getId(), i.getEmail(), i.getRole(), i.status(now), i.getCohortId(), i.getProposedProjectName(),
                     i.getInvitedByMemberId(), i.getExpiresAt(), i.getAcceptedAt(), i.getCreatedAt());
         }
     }

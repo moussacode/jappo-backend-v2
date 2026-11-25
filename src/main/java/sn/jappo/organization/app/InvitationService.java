@@ -45,7 +45,10 @@ import java.util.UUID;
 @Service
 public class InvitationService {
 
-    public record NewInvitation(String email, MemberRole role, String proposedProjectName) {
+    public record NewInvitation(String email, MemberRole role, String proposedProjectName, UUID cohortId) {
+        public NewInvitation(String email, MemberRole role, String proposedProjectName) {
+            this(email, role, proposedProjectName, null);
+        }
     }
 
     /** Résultat ligne par ligne d'un envoi groupé. */
@@ -75,11 +78,14 @@ public class InvitationService {
     private final TransactionTemplate transaction;
     private final AppProperties properties;
     private final Clock clock;
+    private final CohortEnrollmentPort cohorts;
 
     public InvitationService(InvitationRepository invitations, MemberRepository members, OrganizationRepository organizations,
                              UserAccountRepository users, OrganizationPolicy policy, PasswordPolicy passwordPolicy,
                              PasswordEncoder encoder, Mailer mailer, RateLimiter rateLimiter, SystemScope systemScope,
-                             PlatformTransactionManager transactionManager, AppProperties properties, Clock clock) {
+                             PlatformTransactionManager transactionManager, AppProperties properties, Clock clock,
+                             CohortEnrollmentPort cohorts) {
+        this.cohorts = cohorts;
         this.invitations = invitations;
         this.members = members;
         this.organizations = organizations;
@@ -98,15 +104,18 @@ public class InvitationService {
     // ------------------------------------------------------------------ dans la structure
 
     @Transactional(readOnly = true)
-    public Page<Invitation> list(CurrentMember current, boolean openOnly, Pageable pageable) {
+    public Page<Invitation> list(CurrentMember current, boolean openOnly, UUID cohortId, Pageable pageable) {
         UUID invitedBy = policy.seesAllInvitations(current) ? null : current.memberId();
-        return invitations.search(openOnly, invitedBy, pageable);
+        return invitations.search(openOnly, invitedBy, cohortId, pageable);
     }
 
     /** Envoi groupé : chaque ligne réussit ou échoue indépendamment (doublon, déjà membre…). */
     public List<CreationResult> create(CurrentMember current, List<NewInvitation> items) {
         rateLimiter.check("invite:member:" + current.memberId(), 200, Duration.ofHours(1));
-        items.forEach(item -> policy.checkCanInvite(current, item.role()));
+        items.forEach(item -> {
+            policy.checkCanInvite(current, item.role(), item.cohortId());
+            if (item.role() == MemberRole.PARTICIPANT && item.cohortId() != null) cohorts.checkCanInviteInto(current, item.cohortId());
+        });
         Organization organization = organizations.findById(current.organizationId()).orElseThrow(ApiException::notFound);
         List<CreationResult> results = new ArrayList<>();
         for (NewInvitation item : items) {
@@ -132,8 +141,8 @@ public class InvitationService {
             throw ApiException.conflict("DUPLICATE", "Une invitation est déjà en attente pour cet email.");
         }
         String token = SecureTokens.generate();
-        Invitation invitation = invitations.saveAndFlush(new Invitation(email, item.role(), blankToNull(item.proposedProjectName()),
-                current.memberId(), SecureTokens.hash(token), expiry()));
+        Invitation invitation = invitations.saveAndFlush(new Invitation(email, item.role(), item.cohortId(),
+                blankToNull(item.proposedProjectName()), current.memberId(), SecureTokens.hash(token), expiry()));
         sendInvitation(organization, invitation, token);
         return new CreationResult(email, invitation, null, null);
     }
@@ -210,6 +219,10 @@ public class InvitationService {
             if (member == null) member = members.save(new Member(userId, invitation.getRole(), now));
             else member.rejoin(invitation.getRole(), now);
             invitation.accept(member.getId(), now);
+            if (invitation.getRole() == MemberRole.PARTICIPANT && invitation.getCohortId() != null) {
+                cohorts.enrollNewParticipant(member.getId(), invitation.getCohortId(), invitation.getProposedProjectName(),
+                        user.getFirstName());
+            }
             return new Accepted(organizationId, member.getId(), user, created);
         }));
     }

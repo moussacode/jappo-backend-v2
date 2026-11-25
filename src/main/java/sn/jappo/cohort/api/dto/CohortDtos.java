@@ -1,0 +1,161 @@
+package sn.jappo.cohort.api.dto;
+
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Size;
+import sn.jappo.cohort.app.CohortService;
+import sn.jappo.cohort.app.People;
+import sn.jappo.cohort.app.Progress;
+import sn.jappo.cohort.app.TrackingService;
+import sn.jappo.cohort.domain.Cohort;
+import sn.jappo.cohort.domain.CohortActivity;
+import sn.jappo.cohort.domain.CohortStep;
+import sn.jappo.cohort.domain.Enrollment;
+import sn.jappo.program.domain.Activity;
+
+import java.time.Instant;
+import java.time.LocalDate;
+import java.util.Comparator;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
+
+/** Corps des requêtes et réponses du module Cohortes (docs/api.md, § 8.4 et 8.5). */
+public final class CohortDtos {
+
+    private CohortDtos() {
+    }
+
+    // ------------------------------------------------------------------ requêtes
+
+    public record LaunchRequest(@NotBlank @Size(max = 150) String name, @NotNull LocalDate startDate,
+                                @NotNull LocalDate plannedEndDate, @NotNull @Size(max = 20) Set<UUID> facilitatorIds) {
+    }
+
+    public record UpdateRequest(@NotNull Integer version, @NotBlank @Size(max = 150) String name, @NotNull LocalDate startDate,
+                                @NotNull LocalDate plannedEndDate) {
+    }
+
+    public record FacilitatorsRequest(@NotNull @Size(max = 20) Set<UUID> facilitatorIds) {
+    }
+
+    public record DueDateRequest(LocalDate dueDateOverride) {
+    }
+
+    public record OutcomeRequest(@NotNull UUID enrollmentId, @NotNull CohortService.CloseOutcome outcome, UUID targetCohortId,
+                                 @Size(max = 2000) String reason) {
+        public CohortService.OutcomeChoice choice() {
+            return new CohortService.OutcomeChoice(enrollmentId, outcome, targetCohortId, reason);
+        }
+    }
+
+    public record CloseRequest(@NotNull @Size(max = 500) List<@Valid OutcomeRequest> outcomes) {
+    }
+
+    // ------------------------------------------------------------------ réponses
+
+    public record PersonResponse(UUID memberId, String firstName, String lastName) {
+        static PersonResponse of(People.Person p) {
+            return new PersonResponse(p.memberId(), p.firstName(), p.lastName());
+        }
+
+        static List<PersonResponse> of(Set<UUID> ids, Map<UUID, People.Person> names) {
+            return ids.stream().map(names::get).filter(java.util.Objects::nonNull).map(PersonResponse::of)
+                    .sorted(Comparator.comparing(PersonResponse::firstName)).toList();
+        }
+    }
+
+    public record CohortResponse(UUID id, UUID programId, String name, LocalDate startDate, LocalDate plannedEndDate,
+                                 Cohort.Status status, boolean endOverdue, Instant closedAt, List<PersonResponse> facilitators,
+                                 int projectCount, Integer averageProgress, int lateCount, int version) {
+        public static CohortResponse of(TrackingService.CohortSummary s, Map<UUID, People.Person> names, LocalDate today) {
+            Cohort c = s.cohort();
+            return new CohortResponse(c.getId(), c.getProgramId(), c.getName(), c.getStartDate(), c.getPlannedEndDate(), s.status(),
+                    s.status() == Cohort.Status.IN_PROGRESS && c.getPlannedEndDate().isBefore(today), c.getClosedAt(),
+                    PersonResponse.of(c.facilitatorIds(), names), s.projectCount(), s.averageProgress(), s.lateCount(), c.getVersion());
+        }
+    }
+
+    public record StepRef(UUID id, String title) {
+    }
+
+    public record EnrollmentResponse(UUID id, UUID projectId, String projectName, List<PersonResponse> holders,
+                                     Enrollment.Status status, Instant startedAt, Instant endedAt, String outcomeReason,
+                                     int progress, int requiredCount, int doneCount, StepRef currentStep, int lateCount,
+                                     long daysInStep) {
+        public static EnrollmentResponse of(TrackingService.EnrollmentView v, Map<UUID, People.Person> names) {
+            Enrollment e = v.enrollment();
+            Progress.Result p = v.progress();
+            return new EnrollmentResponse(e.getId(), v.project().getId(), v.project().getName(),
+                    PersonResponse.of(v.project().holderIds(), names), e.status(), e.getStartedAt(), e.getEndedAt(),
+                    e.getOutcomeReason(), p.percent(), p.required(), p.done(),
+                    p.currentStep() == null ? null : new StepRef(p.currentStep().getId(), p.currentStep().getTitle()),
+                    e.isActive() ? p.lateCount() : 0, e.isActive() ? p.daysInStep() : 0);
+        }
+    }
+
+    public record CohortActivityResponse(UUID id, String title, String description, Activity.Kind kind, boolean required,
+                                         Activity.DeliverableFormat deliverableFormat, UUID documentTemplateId,
+                                         Integer dueOffsetDays, LocalDate dueDate, LocalDate dueDateOverride,
+                                         CohortActivity.Origin origin) {
+        public static CohortActivityResponse of(CohortActivity a, LocalDate start) {
+            return new CohortActivityResponse(a.getId(), a.getTitle(), a.getDescription(), a.getKind(), a.isRequired(),
+                    a.getDeliverableFormat(), a.getDocumentTemplateId(), a.getDueOffsetDays(), a.dueDate(start),
+                    a.getDueDateOverride(), a.getOrigin());
+        }
+    }
+
+    public record CohortStepResponse(UUID id, String title, String description, int position, List<CohortActivityResponse> activities) {
+    }
+
+    public record CohortContentResponse(UUID cohortId, LocalDate startDate, List<CohortStepResponse> items) {
+        public static CohortContentResponse of(TrackingService.CohortContent c) {
+            LocalDate start = c.cohort().getStartDate();
+            return new CohortContentResponse(c.cohort().getId(), start, c.steps().stream()
+                    .map((CohortStep s) -> new CohortStepResponse(s.getId(), s.getTitle(), s.getDescription(), s.getPosition(),
+                            c.activities().stream().filter(a -> a.getCohortStepId().equals(s.getId()))
+                                    .map(a -> CohortActivityResponse.of(a, start)).toList()))
+                    .toList());
+        }
+    }
+
+    public record DashboardResponse(UUID programId, List<CohortResponse> cohorts, List<TrackingService.StepDistribution> distribution,
+                                    int finished, List<TrackingService.Alert> alerts) {
+    }
+
+    // ------------------------------------------------------------------ Mon parcours
+
+    public record ActivityProgress(UUID id, String title, String description, Activity.Kind kind, boolean required,
+                                   Activity.DeliverableFormat deliverableFormat, LocalDate dueDate, Progress.ActivityState state,
+                                   Instant completedAt) {
+    }
+
+    public record StepProgress(UUID id, String title, int required, int done, List<ActivityProgress> activities) {
+    }
+
+    public record Ref(UUID id, String title) {
+    }
+
+    public record JourneyItem(Ref project, CohortRef cohort, Ref program, Ref nextProgram, EnrollmentResponse enrollment,
+                              List<StepProgress> steps, List<TrackingService.PathItem> path) {
+        public static JourneyItem of(TrackingService.Journey j, Map<UUID, People.Person> names, LocalDate today) {
+            List<StepProgress> steps = j.view().progress().steps().stream().map(s -> new StepProgress(s.step().getId(), s.step().getTitle(),
+                    s.required(), s.done(), s.activities().stream().map(a -> new ActivityProgress(a.activity().getId(),
+                    a.activity().getTitle(), a.activity().getDescription(), a.activity().getKind(), a.activity().isRequired(),
+                    a.activity().getDeliverableFormat(), a.dueDate(), a.state(), a.completedAt())).toList())).toList();
+            Cohort c = j.cohort();
+            return new JourneyItem(new Ref(j.project().getId(), j.project().getName()),
+                    new CohortRef(c.getId(), c.getName(), c.getStartDate(), c.getPlannedEndDate(), c.status(today),
+                            PersonResponse.of(c.facilitatorIds(), names)),
+                    new Ref(j.program().getId(), j.program().getTitle()),
+                    j.nextProgram() == null ? null : new Ref(j.nextProgram().getId(), j.nextProgram().getTitle()),
+                    EnrollmentResponse.of(j.view(), names), steps, j.path());
+        }
+    }
+
+    public record CohortRef(UUID id, String name, LocalDate startDate, LocalDate plannedEndDate, Cohort.Status status,
+                            List<PersonResponse> facilitators) {
+    }
+}
