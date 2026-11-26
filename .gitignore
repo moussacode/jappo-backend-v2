@@ -43,3 +43,6 @@ uploads/
 logs/
 .DS_Store
 Thumbs.db
+
+### Fichiers téléversés en local ###
+storage/

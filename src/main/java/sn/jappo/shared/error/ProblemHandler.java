@@ -81,6 +81,11 @@ public class ProblemHandler {
         return of(HttpStatus.FORBIDDEN, "FORBIDDEN", "Vous n'avez pas le droit de faire cette action.");
     }
 
+    @ExceptionHandler(org.springframework.web.multipart.MaxUploadSizeExceededException.class)
+    ResponseEntity<ProblemDetail> tooLarge(org.springframework.web.multipart.MaxUploadSizeExceededException e) {
+        return of(HttpStatus.CONTENT_TOO_LARGE, "FILE_TOO_LARGE", "Le fichier dépasse 25 Mo.");
+    }
+
     @ExceptionHandler(ObjectOptimisticLockingFailureException.class)
     ResponseEntity<ProblemDetail> versionConflict(ObjectOptimisticLockingFailureException e) {
         return of(HttpStatus.CONFLICT, "VERSION_CONFLICT", "Quelqu'un a modifié cet élément entre-temps. Rechargez la page.");

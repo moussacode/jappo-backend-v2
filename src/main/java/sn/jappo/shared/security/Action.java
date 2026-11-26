@@ -40,7 +40,15 @@ public enum Action {
     /** Suivre une participation : contenu de la cohorte, activités marquées faites (porteur, coach, admin). */
     PROGRESS_TRACK(ADMIN, FACILITATOR, PARTICIPANT),
     /** Mon parcours. */
-    JOURNEY_VIEW(PARTICIPANT);
+    JOURNEY_VIEW(PARTICIPANT),
+    /** Voir un livrable, ses versions et son fil ; commenter (porteur, coach de la cohorte, admin : DeliverablePolicy). */
+    DELIVERABLE_VIEW(ADMIN, FACILITATOR, PARTICIPANT),
+    /** Rendre un livrable, gérer son brouillon : les porteurs du projet. */
+    DELIVERABLE_SUBMIT(PARTICIPANT),
+    /** Demander une correction, valider, rouvrir : l'admin et les coachs de la cohorte. */
+    DELIVERABLE_REVIEW(ADMIN, FACILITATOR),
+    /** Téléverser un fichier (privé à son auteur tant qu'il n'est joint à rien). */
+    FILE_UPLOAD(ADMIN, FACILITATOR, PARTICIPANT);
 
     private final Set<MemberRole> roles;
 

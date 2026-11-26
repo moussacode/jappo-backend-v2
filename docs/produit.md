@@ -189,8 +189,10 @@ la barre latérale est cette liste (voir § 7).
 4. En dessous, toutes les étapes avec leurs activités, cochées ou non, la suivante dépliée.
 5. Elle ouvre l'activité « Business Model Canvas v1 » : le panneau montre la consigne, les
    ressources, l'échéance et le livrable attendu. Bouton « Remplir le document ».
-6. L'écran **Document** s'ouvre sur le canevas : elle remplit les 9 blocs, l'enregistrement est
-   automatique (brouillon visible d'elle seule et des autres porteurs du projet).
+6. L'écran **Document** s'ouvre sur le canevas : elle remplit les 9 blocs et enregistre son
+   brouillon avec « Enregistrer le brouillon » (ou Ctrl/⌘ + S), visible d'elle seule et des autres
+   porteurs du projet. Fermer avec des modifications demande : enregistrer, ne pas enregistrer, ou
+   continuer.
 7. « Rendre » : une confirmation résume ce qui part au coach. Le livrable passe à **Rendu**, une
    version 1 est figée, le coach est notifié.
 
@@ -358,7 +360,8 @@ programme ne se modifient que dans le programme : une seule façon de changer le
   date, auteur. Les colonnes du livrable ne recopient pas celles de la version : le livrable porte
   seulement son statut et pointe vers sa dernière version.
 - **Brouillon** : pour un texte ou un document modèle, l'entrepreneur travaille sur un brouillon
-  enregistré automatiquement, visible des porteurs du projet uniquement, jusqu'au rendu.
+  qu'il enregistre lui-même (bouton ou Ctrl/⌘ + S ; rien ne part tout seul), visible des porteurs
+  du projet uniquement, jusqu'au rendu. Quitter avec un brouillon modifié pose la question.
 - **Fil de commentaires** : porteurs du projet et coachs de la cohorte (et admins) peuvent
   commenter à tout moment. Un commentaire peut citer une version. On peut modifier ou supprimer
   son propre commentaire pendant 15 minutes.

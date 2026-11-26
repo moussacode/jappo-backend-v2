@@ -347,7 +347,7 @@ livrable, qu'il ait déjà été commencé ou non.
 | GET | `` | A, C·c, E·p | Tous les livrables attendus de la participation, avec statut et échéance |
 | GET | `/{caid}` | A, C·c, E·p | Statut, échéance effective, versions (sans contenu), droits de l'utilisateur sur ce livrable |
 | GET | `/{caid}/draft` | E·p | Brouillon (texte ou document) |
-| PUT | `/{caid}/draft` | E·p | Enregistrer le brouillon (enregistrement automatique) |
+| PUT | `/{caid}/draft` | E·p | Enregistrer le brouillon (bouton « Enregistrer le brouillon » ou Ctrl/⌘ + S : rien ne part tout seul) |
 | DELETE | `/{caid}/draft` | E·p | Abandonner le brouillon |
 | POST | `/{caid}/submissions` | E·p | **Rendre** : à partir du brouillon, ou avec `fileId` / `url` ; crée la version suivante ; 409 si le statut ne le permet pas |
 | GET | `/{caid}/versions/{number}` | A, C·c, E·p | Contenu d'une version |
@@ -362,6 +362,21 @@ livrable, qu'il ait déjà été commencé ou non.
 
 L'écran **Document** utilise ces mêmes routes : la définition du modèle vient de
 `/document-templates`, le contenu du brouillon ou de la version.
+
+Précisions (étape 9) :
+
+- `GET /cohorts/{id}/reviews` (A, C·c) : la file « À relire » de la cohorte, livrables rendus
+  qui attendent un retour, du plus ancien au plus récent.
+- La réponse d'un livrable porte ses droits (`canSubmit`, `canEditDraft`, `canReview`,
+  `canReopen`, `canComment`), l'échéance effective (`correctionDue` quand c'est l'échéance de
+  correction) et `late`. Le brouillon n'est renvoyé qu'aux porteurs.
+- Rendre un texte ou un document sans contenu dans la requête reprend le brouillon. Le brouillon
+  disparaît au rendu. Un fichier se joint par `fileId` : il doit avoir été téléversé par la
+  personne qui rend.
+- Les cohortes et participations renvoient `toReviewCount` ; Mon parcours renvoie, par activité,
+  `deliverableStatus` et `versionCount`. Le tableau de bord ajoute l'alerte `REVIEW` (retour en
+  attente) avec `activityId`.
+- Notifications des livrables : pas encore envoyées (module Notifications à venir).
 
 ### 8.7 Ressources et fichiers
 

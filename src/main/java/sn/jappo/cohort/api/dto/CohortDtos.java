@@ -1,5 +1,7 @@
 package sn.jappo.cohort.api.dto;
 
+import sn.jappo.cohort.domain.DeliverableStatus;
+
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
@@ -69,12 +71,13 @@ public final class CohortDtos {
 
     public record CohortResponse(UUID id, UUID programId, String name, LocalDate startDate, LocalDate plannedEndDate,
                                  Cohort.Status status, boolean endOverdue, Instant closedAt, List<PersonResponse> facilitators,
-                                 int projectCount, Integer averageProgress, int lateCount, int version) {
+                                 int projectCount, Integer averageProgress, int lateCount, int toReviewCount, int version) {
         public static CohortResponse of(TrackingService.CohortSummary s, Map<UUID, People.Person> names, LocalDate today) {
             Cohort c = s.cohort();
             return new CohortResponse(c.getId(), c.getProgramId(), c.getName(), c.getStartDate(), c.getPlannedEndDate(), s.status(),
                     s.status() == Cohort.Status.IN_PROGRESS && c.getPlannedEndDate().isBefore(today), c.getClosedAt(),
-                    PersonResponse.of(c.facilitatorIds(), names), s.projectCount(), s.averageProgress(), s.lateCount(), c.getVersion());
+                    PersonResponse.of(c.facilitatorIds(), names), s.projectCount(), s.averageProgress(), s.lateCount(),
+                    s.toReviewCount(), c.getVersion());
         }
     }
 
@@ -84,7 +87,7 @@ public final class CohortDtos {
     public record EnrollmentResponse(UUID id, UUID projectId, String projectName, List<PersonResponse> holders,
                                      Enrollment.Status status, Instant startedAt, Instant endedAt, String outcomeReason,
                                      int progress, int requiredCount, int doneCount, StepRef currentStep, int lateCount,
-                                     long daysInStep) {
+                                     long daysInStep, int toReviewCount) {
         public static EnrollmentResponse of(TrackingService.EnrollmentView v, Map<UUID, People.Person> names) {
             Enrollment e = v.enrollment();
             Progress.Result p = v.progress();
@@ -92,7 +95,7 @@ public final class CohortDtos {
                     PersonResponse.of(v.project().holderIds(), names), e.status(), e.getStartedAt(), e.getEndedAt(),
                     e.getOutcomeReason(), p.percent(), p.required(), p.done(),
                     p.currentStep() == null ? null : new StepRef(p.currentStep().getId(), p.currentStep().getTitle()),
-                    e.isActive() ? p.lateCount() : 0, e.isActive() ? p.daysInStep() : 0);
+                    e.isActive() ? p.lateCount() : 0, e.isActive() ? p.daysInStep() : 0, e.isActive() ? p.toReview() : 0);
         }
     }
 
@@ -129,7 +132,7 @@ public final class CohortDtos {
 
     public record ActivityProgress(UUID id, String title, String description, Activity.Kind kind, boolean required,
                                    Activity.DeliverableFormat deliverableFormat, LocalDate dueDate, Progress.ActivityState state,
-                                   Instant completedAt) {
+                                   Instant completedAt, DeliverableStatus deliverableStatus, int versionCount) {
     }
 
     public record StepProgress(UUID id, String title, int required, int done, List<ActivityProgress> activities) {
@@ -144,7 +147,8 @@ public final class CohortDtos {
             List<StepProgress> steps = j.view().progress().steps().stream().map(s -> new StepProgress(s.step().getId(), s.step().getTitle(),
                     s.required(), s.done(), s.activities().stream().map(a -> new ActivityProgress(a.activity().getId(),
                     a.activity().getTitle(), a.activity().getDescription(), a.activity().getKind(), a.activity().isRequired(),
-                    a.activity().getDeliverableFormat(), a.dueDate(), a.state(), a.completedAt())).toList())).toList();
+                    a.activity().getDeliverableFormat(), a.dueDate(), a.state(), a.completedAt(), a.deliverable(), a.versionCount()))
+                    .toList())).toList();
             Cohort c = j.cohort();
             return new JourneyItem(new Ref(j.project().getId(), j.project().getName()),
                     new CohortRef(c.getId(), c.getName(), c.getStartDate(), c.getPlannedEndDate(), c.status(today),

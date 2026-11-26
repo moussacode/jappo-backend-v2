@@ -10,7 +10,7 @@ import org.springframework.scheduling.annotation.EnableScheduling;
 
 @SpringBootApplication
 @ConfigurationPropertiesScan
-@EnableJpaAuditing(auditorAwareRef = "currentAuditor")
+@EnableJpaAuditing(auditorAwareRef = "currentAuditor", dateTimeProviderRef = "auditingDateTimeProvider")
 // Les dépôts d'un module sont regroupés dans une classe (ex. AuthRepositories).
 @EnableJpaRepositories(basePackages = "sn.jappo", considerNestedRepositories = true)
 @EnableScheduling

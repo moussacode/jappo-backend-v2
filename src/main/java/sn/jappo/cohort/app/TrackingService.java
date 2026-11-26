@@ -10,6 +10,7 @@ import sn.jappo.cohort.domain.CohortRepositories.CohortStepRepository;
 import sn.jappo.cohort.domain.CohortRepositories.EnrollmentRepository;
 import sn.jappo.cohort.domain.CohortRepositories.ProjectRepository;
 import sn.jappo.cohort.domain.CohortStep;
+import sn.jappo.cohort.domain.DeliverableStatus;
 import sn.jappo.cohort.domain.Enrollment;
 import sn.jappo.cohort.domain.Project;
 import sn.jappo.organization.domain.MemberRole;
@@ -49,13 +50,16 @@ public class TrackingService {
     }
 
     /** Cohorte avec ses compteurs, pour les listes et le tableau de bord. */
-    public record CohortSummary(Cohort cohort, Cohort.Status status, int projectCount, Integer averageProgress, int lateCount) {
+    public record CohortSummary(Cohort cohort, Cohort.Status status, int projectCount, Integer averageProgress, int lateCount,
+                                int toReviewCount) {
     }
 
     public record StepDistribution(UUID stepId, String title, int projects) {
     }
 
-    public record Alert(String type, UUID cohortId, String cohortName, UUID enrollmentId, String projectName, String detail, long days) {
+    /** Alerte du tableau de bord : LATE (retard), STALLED (bloqué), REVIEW (retour en attente). */
+    public record Alert(String type, UUID cohortId, String cohortName, UUID enrollmentId, String projectName, String detail, long days,
+                        UUID activityId) {
     }
 
     public record Dashboard(Program program, List<CohortSummary> cohorts, List<StepDistribution> distribution, int finished,
@@ -84,12 +88,13 @@ public class TrackingService {
     private final StepRepository steps;
     private final OrganizationRepository organizations;
     private final CohortPolicy policy;
+    private final DeliverableStates deliverables;
     private final Clock clock;
 
     public TrackingService(CohortService cohortService, CohortRepository cohorts, CohortStepRepository cohortSteps,
                            CohortActivityRepository cohortActivities, ProjectRepository projects, EnrollmentRepository enrollments,
                            ProgramRepository programs, StepRepository steps, OrganizationRepository organizations,
-                           CohortPolicy policy, Clock clock) {
+                           CohortPolicy policy, DeliverableStates deliverables, Clock clock) {
         this.cohortService = cohortService;
         this.cohorts = cohorts;
         this.cohortSteps = cohortSteps;
@@ -100,6 +105,7 @@ public class TrackingService {
         this.steps = steps;
         this.organizations = organizations;
         this.policy = policy;
+        this.deliverables = deliverables;
         this.clock = clock;
     }
 
@@ -161,13 +167,17 @@ public class TrackingService {
                     for (Progress.ActivityStatus a : s.activities()) {
                         if (a.state() == Progress.ActivityState.LATE) {
                             alerts.add(new Alert("LATE", cohort.getId(), cohort.getName(), v.enrollment().getId(), v.project().getName(),
-                                    a.activity().getTitle(), ChronoUnit.DAYS.between(a.dueDate(), today)));
+                                    a.activity().getTitle(), ChronoUnit.DAYS.between(a.dueDate(), today), a.activity().getId()));
+                        } else if (a.deliverable() == DeliverableStatus.SUBMITTED && a.submittedAt() != null) {
+                            long waiting = ChronoUnit.DAYS.between(a.submittedAt().atZone(cohortService.zone()).toLocalDate(), today);
+                            alerts.add(new Alert("REVIEW", cohort.getId(), cohort.getName(), v.enrollment().getId(), v.project().getName(),
+                                    a.activity().getTitle(), Math.max(0, waiting), a.activity().getId()));
                         }
                     }
                 }
                 if (!p.finished() && p.daysInStep() > stalledThreshold) {
                     alerts.add(new Alert("STALLED", cohort.getId(), cohort.getName(), v.enrollment().getId(), v.project().getName(),
-                            p.currentStep().getTitle(), p.daysInStep()));
+                            p.currentStep().getTitle(), p.daysInStep(), null));
                 }
             }
         }
@@ -266,11 +276,13 @@ public class TrackingService {
                 .collect(Collectors.toMap(Project::getId, Function.identity()));
         LocalDate today = cohortService.today();
         ZoneId zone = cohortService.zone();
+        Map<UUID, Map<UUID, DeliverableStates.State>> states = deliverables.of(all.stream().map(Enrollment::getId).toList());
         Map<UUID, List<EnrollmentView>> result = new LinkedHashMap<>();
         for (Enrollment e : all) {
             Cohort cohort = byId.get(e.getCohortId());
             Progress.Result progress = Progress.of(e, stepsByCohort.getOrDefault(cohort.getId(), List.of()),
-                    activitiesByCohort.getOrDefault(cohort.getId(), List.of()), cohort.getStartDate(), today, zone);
+                    activitiesByCohort.getOrDefault(cohort.getId(), List.of()), states.getOrDefault(e.getId(), Map.of()),
+                    cohort.getStartDate(), today, zone);
             result.computeIfAbsent(cohort.getId(), k -> new ArrayList<>()).add(new EnrollmentView(e, projectsById.get(e.getProjectId()), progress));
         }
         result.values().forEach(v -> v.sort(Comparator
@@ -283,6 +295,7 @@ public class TrackingService {
     private Progress.Result progress(Enrollment enrollment, Cohort cohort) {
         return Progress.of(enrollment, cohortSteps.findAllByCohortIdOrderByPosition(cohort.getId()),
                 cohortActivities.findAllByCohortIdAndDeletedAtIsNullOrderByPosition(cohort.getId()),
+                deliverables.of(List.of(enrollment.getId())).getOrDefault(enrollment.getId(), Map.of()),
                 cohort.getStartDate(), cohortService.today(), cohortService.zone());
     }
 
@@ -292,8 +305,10 @@ public class TrackingService {
                 .toList();
         OptionalDouble average = counted.stream().mapToInt(v -> v.progress().percent()).average();
         int late = views.stream().filter(v -> v.enrollment().isActive()).mapToInt(v -> v.progress().lateCount()).sum();
+        int toReview = views.stream().filter(v -> v.enrollment().isActive()).mapToInt(v -> v.progress().toReview()).sum();
         return new CohortSummary(cohort, cohort.status(today), views.size(),
-                average.isPresent() ? (int) Math.round(average.getAsDouble()) : null, cohort.status(today) == Cohort.Status.UPCOMING ? 0 : late);
+                average.isPresent() ? (int) Math.round(average.getAsDouble()) : null, cohort.status(today) == Cohort.Status.UPCOMING ? 0 : late,
+                toReview);
     }
 
     private boolean participates(CurrentMember current, Cohort cohort) {
