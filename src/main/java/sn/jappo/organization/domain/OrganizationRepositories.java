@@ -28,6 +28,8 @@ public final class OrganizationRepositories {
 
         long countByRoleAndRemovedAtIsNull(MemberRole role);
 
+        List<Member> findAllByRoleAndRemovedAtIsNull(MemberRole role);
+
         /**
          * Liste paginée avec filtres. Les membres sont joints à leur compte pour le nom et l'email
          * (user_account est global ; le filtre de structure porte sur Member).

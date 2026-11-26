@@ -1,5 +1,6 @@
 package sn.jappo.deliverable.app;
 
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import sn.jappo.cohort.app.CohortPolicy;
@@ -90,12 +91,14 @@ public class DeliverableService {
     private final CohortPolicy policy;
     private final CohortService cohortService;
     private final FileService files;
+    private final ApplicationEventPublisher events;
     private final Clock clock;
 
     public DeliverableService(DeliverableRepository deliverables, VersionRepository versions, CommentRepository comments,
                               EnrollmentRepository enrollments, CohortRepository cohorts, CohortActivityRepository cohortActivities,
                               CohortStepRepository cohortSteps, ProjectRepository projects, DocumentTemplate.Repository templates,
-                              CohortPolicy policy, CohortService cohortService, FileService files, Clock clock) {
+                              CohortPolicy policy, CohortService cohortService, FileService files, ApplicationEventPublisher events,
+                              Clock clock) {
         this.deliverables = deliverables;
         this.versions = versions;
         this.comments = comments;
@@ -108,6 +111,7 @@ public class DeliverableService {
         this.policy = policy;
         this.cohortService = cohortService;
         this.files = files;
+        this.events = events;
         this.clock = clock;
     }
 
@@ -254,10 +258,12 @@ public class DeliverableService {
             versions.delete(draft);
             versions.flush();
         }
-        version.submit(versions.lastNumber(d.getId()) + 1, clock.instant(), current.memberId());
+        int number = versions.lastNumber(d.getId()) + 1;
+        version.submit(number, clock.instant(), current.memberId());
         versions.save(version);
         deliverables.flush();
         versions.flush();
+        publish(DeliverableEvent.Kind.SUBMITTED, c, d, current, number, null, null);
         return view(c);
     }
 
@@ -271,7 +277,9 @@ public class DeliverableService {
         }
         Deliverable d = existing(c);
         d.changesRequested();
-        decide(c, d, current, DeliverableComment.Kind.CHANGES_REQUESTED, required(body, "Expliquez ce qu'il faut corriger."), correctionDueDate);
+        String text = required(body, "Expliquez ce qu'il faut corriger.");
+        decide(c, d, current, DeliverableComment.Kind.CHANGES_REQUESTED, text, correctionDueDate);
+        publish(DeliverableEvent.Kind.CHANGES_REQUESTED, c, d, current, versions.lastNumber(d.getId()), text, correctionDueDate);
         return view(c);
     }
 
@@ -280,7 +288,9 @@ public class DeliverableService {
         Context c = requireReviewer(current, enrollmentId, activityId);
         Deliverable d = existing(c);
         d.approved();
-        decide(c, d, current, DeliverableComment.Kind.APPROVED, body == null || body.isBlank() ? null : body.strip(), null);
+        String text = body == null || body.isBlank() ? null : body.strip();
+        decide(c, d, current, DeliverableComment.Kind.APPROVED, text, null);
+        publish(DeliverableEvent.Kind.APPROVED, c, d, current, versions.lastNumber(d.getId()), text, null);
         return view(c);
     }
 
@@ -289,7 +299,9 @@ public class DeliverableService {
         Context c = requireReviewer(current, enrollmentId, activityId);
         Deliverable d = existing(c);
         d.reopened();
-        decide(c, d, current, DeliverableComment.Kind.REOPENED, required(body, "Expliquez pourquoi vous rouvrez ce livrable."), null);
+        String text = required(body, "Expliquez pourquoi vous rouvrez ce livrable.");
+        decide(c, d, current, DeliverableComment.Kind.REOPENED, text, null);
+        publish(DeliverableEvent.Kind.REOPENED, c, d, current, versions.lastNumber(d.getId()), text, null);
         return view(c);
     }
 
@@ -304,7 +316,9 @@ public class DeliverableService {
                 .orElseThrow(() -> ApiException.invalid("versionNumber", "NOT_FOUND", "Cette version n'existe pas."));
         DeliverableComment comment = new DeliverableComment(d.getId(), current.memberId(), DeliverableComment.Kind.COMMENT,
                 required(body, "Écrivez un message."), versionId, null);
-        return comments.saveAndFlush(comment);
+        DeliverableComment saved = comments.saveAndFlush(comment);
+        publish(DeliverableEvent.Kind.COMMENTED, c, d, current, versionNumber, saved.getBody(), null);
+        return saved;
     }
 
     @Transactional
@@ -402,6 +416,19 @@ public class DeliverableService {
         comments.save(new DeliverableComment(d.getId(), current.memberId(), kind, body, versionId, due));
         deliverables.flush();
         comments.flush();
+    }
+
+    /** Publie le fait (le module Notifications prévient qui de droit). */
+    private void publish(DeliverableEvent.Kind kind, Context c, Deliverable d, CurrentMember current, Integer versionNumber,
+                         String excerpt, LocalDate correctionDueDate) {
+        Set<UUID> thread = new HashSet<>();
+        if (kind == DeliverableEvent.Kind.COMMENTED) {
+            comments.findAllByDeliverableIdOrderByCreatedAt(d.getId()).forEach(x -> thread.add(x.getAuthorMemberId()));
+        }
+        events.publishEvent(new DeliverableEvent(kind, current.organizationId(), current.memberId(), c.enrollment().getId(),
+                c.activity().getId(), c.activity().getTitle(), c.project().getId(), c.project().getName(), c.cohort().getId(),
+                c.cohort().getProgramId(), Set.copyOf(c.project().holderIds()), Set.copyOf(c.cohort().facilitatorIds()), Set.copyOf(thread),
+                versionNumber, excerpt, correctionDueDate));
     }
 
     private DeliverableComment ownComment(CurrentMember current, UUID enrollmentId, UUID activityId, UUID commentId) {

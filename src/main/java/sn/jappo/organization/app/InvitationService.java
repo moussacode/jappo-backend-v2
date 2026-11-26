@@ -79,13 +79,15 @@ public class InvitationService {
     private final AppProperties properties;
     private final Clock clock;
     private final CohortEnrollmentPort cohorts;
+    private final org.springframework.context.ApplicationEventPublisher events;
 
     public InvitationService(InvitationRepository invitations, MemberRepository members, OrganizationRepository organizations,
                              UserAccountRepository users, OrganizationPolicy policy, PasswordPolicy passwordPolicy,
                              PasswordEncoder encoder, Mailer mailer, RateLimiter rateLimiter, SystemScope systemScope,
                              PlatformTransactionManager transactionManager, AppProperties properties, Clock clock,
-                             CohortEnrollmentPort cohorts) {
+                             CohortEnrollmentPort cohorts, org.springframework.context.ApplicationEventPublisher events) {
         this.cohorts = cohorts;
+        this.events = events;
         this.invitations = invitations;
         this.members = members;
         this.organizations = organizations;
@@ -222,6 +224,10 @@ public class InvitationService {
             if (invitation.getRole() == MemberRole.PARTICIPANT && invitation.getCohortId() != null) {
                 cohorts.enrollNewParticipant(member.getId(), invitation.getCohortId(), invitation.getProposedProjectName(),
                         user.getFirstName());
+            }
+            if (invitation.getInvitedByMemberId() != null) {
+                events.publishEvent(new InvitationAcceptedEvent(organizationId, invitation.getInvitedByMemberId(), member.getId(),
+                        user.getFirstName(), user.getLastName(), invitation.getRole(), invitation.getCohortId()));
             }
             return new Accepted(organizationId, member.getId(), user, created);
         }));

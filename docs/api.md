@@ -376,7 +376,7 @@ Précisions (étape 9) :
 - Les cohortes et participations renvoient `toReviewCount` ; Mon parcours renvoie, par activité,
   `deliverableStatus` et `versionCount`. Le tableau de bord ajoute l'alerte `REVIEW` (retour en
   attente) avec `activityId`.
-- Notifications des livrables : pas encore envoyées (module Notifications à venir).
+- Notifications (étape 10) : voir § 8.10.
 
 ### 8.7 Ressources et fichiers
 
@@ -432,6 +432,24 @@ si la personne l'avait faite à la main.
 | GET | `/notifications` | M | Ses notifications, `unread=true` ; tri `createdAt` |
 | POST | `/notifications/{id}/read` | destinataire | Marquer comme lue |
 | POST | `/notifications/read-all` | M | Tout marquer comme lu |
+| GET | `/notifications/unread-count` | M | Nombre de non lues (la pastille de la cloche) |
+
+Précisions (étape 10) :
+
+- Les modules publient des faits (`DeliverableEvent`, `InvitationAcceptedEvent`) ; le module
+  Notifications choisit les destinataires, applique les préférences et enregistre les
+  notifications **dans la transaction de l'action**. La cloche est prévenue en temps réel
+  (`notification.created`) une fois la transaction validée.
+- Destinataires : livrable rendu → coachs de la cohorte (à défaut, les admins) ; correction,
+  validation, réouverture → porteurs ; message → porteurs, coachs de la cohorte et personnes ayant
+  écrit dans le fil ; invitation acceptée → la personne qui a invité. Jamais l'auteur de l'action.
+- Chaque notification fige son contenu (`payload` : `title`, `excerpt`, `project`, `link.path`,
+  `link.query`, `subject`). Le lien dépend du destinataire : Mon parcours pour un porteur, la
+  cohorte pour un coach.
+- **Emails par file d'envoi** (« outbox ») : une tâche, chaque minute, envoie ce qui est dû ; une
+  panne SMTP ne fait jamais échouer l'action (5 essais). Les messages d'un fil partent groupés :
+  10 minutes d'attente, et tout ce qui arrive entre-temps part dans le même email.
+- Préférences : `GET/PUT /me/notification-preferences`, par type, « dans JAPPO » et « par email ».
 
 ### 8.11 Super-admin (préfixe `/api/v1/admin`)
 

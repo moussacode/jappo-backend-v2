@@ -48,7 +48,9 @@ public enum Action {
     /** Demander une correction, valider, rouvrir : l'admin et les coachs de la cohorte. */
     DELIVERABLE_REVIEW(ADMIN, FACILITATOR),
     /** Téléverser un fichier (privé à son auteur tant qu'il n'est joint à rien). */
-    FILE_UPLOAD(ADMIN, FACILITATOR, PARTICIPANT);
+    FILE_UPLOAD(ADMIN, FACILITATOR, PARTICIPANT),
+    /** Ses notifications (la cloche) : chacun ne voit que les siennes. */
+    NOTIFICATION_VIEW(ADMIN, FACILITATOR, PARTICIPANT);
 
     private final Set<MemberRole> roles;
 
