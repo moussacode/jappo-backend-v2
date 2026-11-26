@@ -58,6 +58,13 @@ public final class OrganizationRepositories {
 
         @Query("""
                 select i from Invitation i
+                where i.acceptedAt is null and i.revokedAt is null and i.projectId = :projectId
+                order by i.createdAt
+                """)
+        List<Invitation> findOpenByProject(UUID projectId);
+
+        @Query("""
+                select i from Invitation i
                 where (:open = false or (i.acceptedAt is null and i.revokedAt is null))
                   and (:invitedBy is null or i.invitedByMemberId = :invitedBy)
                   and (:cohortId is null or i.cohortId = :cohortId)

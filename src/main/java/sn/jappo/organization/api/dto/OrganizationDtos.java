@@ -89,10 +89,10 @@ public final class OrganizationDtos {
     }
 
     public record PublicInvitationResponse(String organizationName, MemberRole role, String email,
-                                           Invitation.Status status, boolean accountExists) {
+                                           Invitation.Status status, boolean accountExists, String projectName) {
         public static PublicInvitationResponse of(InvitationService.PublicInfo info) {
             return new PublicInvitationResponse(info.organizationName(), info.role(), info.email(), info.status(),
-                    info.accountExists());
+                    info.accountExists(), info.projectName());
         }
     }
 

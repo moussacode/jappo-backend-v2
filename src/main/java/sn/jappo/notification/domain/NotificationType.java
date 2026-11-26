@@ -20,8 +20,8 @@ public enum NotificationType {
             Audience.PARTICIPANT, true, false),
     DELIVERABLE_COMMENT("deliverable.comment_created", "Nouveau message", "Un message dans le fil d'un livrable que vous suivez.",
             Audience.ALL, true, true),
-    INVITATION_ACCEPTED("invitation.accepted", "Invitation acceptée", "Une personne que vous avez invitée rejoint la structure.",
-            Audience.STAFF, false, false);
+    INVITATION_ACCEPTED("invitation.accepted", "Invitation acceptée", "Une personne que vous avez invitée vous rejoint.",
+            Audience.ALL, false, false);
 
     /** À qui s'adresse le type (pour présenter les préférences). */
     public enum Audience { STAFF, PARTICIPANT, ALL }

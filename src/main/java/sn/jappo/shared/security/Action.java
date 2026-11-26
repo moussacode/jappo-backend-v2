@@ -49,6 +49,8 @@ public enum Action {
     DELIVERABLE_REVIEW(ADMIN, FACILITATOR),
     /** Téléverser un fichier (privé à son auteur tant qu'il n'est joint à rien). */
     FILE_UPLOAD(ADMIN, FACILITATOR, PARTICIPANT),
+    /** Modifier la fiche d'un projet et ses porteurs : les porteurs et l'admin (ProjectService). */
+    PROJECT_EDIT(ADMIN, PARTICIPANT),
     /** Ses notifications (la cloche) : chacun ne voit que les siennes. */
     NOTIFICATION_VIEW(ADMIN, FACILITATOR, PARTICIPANT);
 

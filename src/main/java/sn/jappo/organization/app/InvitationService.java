@@ -55,8 +55,9 @@ public class InvitationService {
     public record CreationResult(String email, Invitation invitation, String errorCode, String errorMessage) {
     }
 
+    /** `projectName` : invitation à rejoindre un projet existant (co-porteur). */
     public record PublicInfo(String organizationName, MemberRole role, String email, Invitation.Status status,
-                             boolean accountExists) {
+                             boolean accountExists, String projectName) {
     }
 
     public record NewAccount(String firstName, String lastName, String password) {
@@ -167,13 +168,65 @@ public class InvitationService {
         invitation.revoke(clock.instant());
     }
 
+    // ------------------------------------------------------------------ co-porteurs d'un projet
+
+    /**
+     * Invite un co-porteur sur un projet (les droits sur le projet sont vérifiés par l'appelant).
+     * Une personne déjà entrepreneur de la structure reçoit aussi une invitation, qu'elle accepte
+     * une fois connectée ; un admin ou un coach ne peut pas devenir porteur.
+     */
+    @Transactional
+    public Invitation inviteCoHolder(CurrentMember current, UUID projectId, String projectName, String rawEmail) {
+        rateLimiter.check("invite:coholder:" + current.memberId(), 50, Duration.ofHours(1));
+        String email = UserAccount.normalizeEmail(rawEmail);
+        if (email.isBlank() || !email.contains("@")) throw ApiException.invalid("email", "EMAIL", "Indiquez une adresse email valide.");
+        Member existing = users.findByEmail(email).flatMap(u -> members.findByUserId(u.getId())).filter(Member::isActive).orElse(null);
+        if (existing != null && existing.getRole() != MemberRole.PARTICIPANT) {
+            throw ApiException.conflict("NOT_PARTICIPANT", "Cette personne est admin ou coach : elle ne peut pas être porteuse d'un projet.");
+        }
+        if (invitations.findOpenByEmail(email).isPresent()) {
+            throw ApiException.conflict("DUPLICATE", "Une invitation est déjà en attente pour cet email.");
+        }
+        Organization organization = organizations.findById(current.organizationId()).orElseThrow(ApiException::notFound);
+        String token = SecureTokens.generate();
+        Invitation invitation = invitations.saveAndFlush(Invitation.coHolder(email, projectId, current.memberId(), SecureTokens.hash(token), expiry()));
+        String inviter = users.findById(current.userId()).map(u -> (u.getFirstName() + " " + u.getLastName()).strip()).orElse("Un porteur");
+        mailer.send(email, inviter + " vous invite à rejoindre le projet " + projectName, """
+                Bonjour,
+
+                %s vous invite à rejoindre le projet « %s » sur JAPPO (%s), comme co-porteur.
+                Vous suivrez ensemble son parcours, ses livrables et les échanges avec les coachs.
+                Pour accepter, suivez ce lien (valable 7 jours) :
+                %s/invitation/%s
+
+                Si vous ne connaissez pas ce projet, ignorez ce message.
+
+                L'équipe JAPPO""".formatted(inviter, projectName, organization.getName(), properties.frontendUrl(), token));
+        return invitation;
+    }
+
+    @Transactional(readOnly = true)
+    public List<Invitation> openForProject(UUID projectId) {
+        return invitations.findOpenByProject(projectId);
+    }
+
+    @Transactional
+    public void revokeForProject(UUID projectId, UUID invitationId) {
+        Invitation invitation = invitations.findById(invitationId)
+                .filter(i -> projectId.equals(i.getProjectId()) && i.isOpen())
+                .orElseThrow(ApiException::notFound);
+        invitation.revoke(clock.instant());
+    }
+
     // ------------------------------------------------------------------ par le jeton (public)
 
     public PublicInfo info(String token) {
         Invitation invitation = findByToken(token);
         Organization organization = organizations.findById(invitation.getOrganizationId()).orElseThrow(ApiException::notFound);
+        String projectName = invitation.getProjectId() == null ? null
+                : TenantContext.callAs(invitation.getOrganizationId(), () -> cohorts.projectName(invitation.getProjectId()).orElse(null));
         return new PublicInfo(organization.getName(), invitation.getRole(), invitation.getEmail(),
-                invitation.status(clock.instant()), users.existsByEmail(invitation.getEmail()));
+                invitation.status(clock.instant()), users.existsByEmail(invitation.getEmail()), projectName);
     }
 
     /**
@@ -215,11 +268,19 @@ public class InvitationService {
             user.markEmailVerified(now);
             UUID userId = user.getId();
             Member member = members.findByUserId(userId).orElse(null);
+            boolean coHolder = invitation.getProjectId() != null;
             if (member != null && member.isActive()) {
-                throw ApiException.conflict("ALREADY_MEMBER", "Vous faites déjà partie de cette structure.");
+                // Un entrepreneur déjà membre peut rejoindre un projet comme co-porteur.
+                if (!coHolder) throw ApiException.conflict("ALREADY_MEMBER", "Vous faites déjà partie de cette structure.");
+                if (member.getRole() != MemberRole.PARTICIPANT) {
+                    throw ApiException.conflict("NOT_PARTICIPANT", "Seul un entrepreneur peut être porteur d'un projet.");
+                }
+            } else if (member == null) {
+                member = members.save(new Member(userId, invitation.getRole(), now));
+            } else {
+                member.rejoin(invitation.getRole(), now);
             }
-            if (member == null) member = members.save(new Member(userId, invitation.getRole(), now));
-            else member.rejoin(invitation.getRole(), now);
+            if (coHolder) cohorts.addHolder(member.getId(), invitation.getProjectId());
             invitation.accept(member.getId(), now);
             if (invitation.getRole() == MemberRole.PARTICIPANT && invitation.getCohortId() != null) {
                 cohorts.enrollNewParticipant(member.getId(), invitation.getCohortId(), invitation.getProposedProjectName(),
@@ -227,7 +288,7 @@ public class InvitationService {
             }
             if (invitation.getInvitedByMemberId() != null) {
                 events.publishEvent(new InvitationAcceptedEvent(organizationId, invitation.getInvitedByMemberId(), member.getId(),
-                        user.getFirstName(), user.getLastName(), invitation.getRole(), invitation.getCohortId()));
+                        user.getFirstName(), user.getLastName(), invitation.getRole(), invitation.getCohortId(), invitation.getProjectId()));
             }
             return new Accepted(organizationId, member.getId(), user, created);
         }));

@@ -17,4 +17,10 @@ public interface CohortEnrollmentPort {
 
     /** Crée le projet (nom proposé, sinon « Projet de {prénom} ») et sa participation à la cohorte. */
     void enrollNewParticipant(UUID memberId, UUID cohortId, String proposedProjectName, String firstName);
+
+    /** Co-porteur : ajoute l'entrepreneur aux porteurs du projet (invitation acceptée). */
+    void addHolder(UUID memberId, UUID projectId);
+
+    /** Nom du projet, pour l'invitation d'un co-porteur. */
+    java.util.Optional<String> projectName(UUID projectId);
 }

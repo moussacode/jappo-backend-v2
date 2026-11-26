@@ -77,6 +77,13 @@ public class Invitation extends TenantEntity {
         this.expiresAt = expiresAt;
     }
 
+    /** Co-porteur invité à rejoindre un projet existant (entrepreneur de la structure, ou nouveau). */
+    public static Invitation coHolder(String email, UUID projectId, UUID invitedByMemberId, String tokenHash, Instant expiresAt) {
+        Invitation invitation = new Invitation(email, MemberRole.PARTICIPANT, null, null, invitedByMemberId, tokenHash, expiresAt);
+        invitation.projectId = projectId;
+        return invitation;
+    }
+
     public Status status(Instant now) {
         if (acceptedAt != null) return Status.ACCEPTED;
         if (revokedAt != null) return Status.REVOKED;
@@ -105,6 +112,7 @@ public class Invitation extends TenantEntity {
     public String getEmail() { return email; }
     public MemberRole getRole() { return role; }
     public UUID getCohortId() { return cohortId; }
+    public UUID getProjectId() { return projectId; }
     public String getProposedProjectName() { return proposedProjectName; }
     public Instant getExpiresAt() { return expiresAt; }
     public UUID getInvitedByMemberId() { return invitedByMemberId; }

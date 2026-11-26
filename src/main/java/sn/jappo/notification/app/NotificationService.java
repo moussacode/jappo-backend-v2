@@ -155,6 +155,12 @@ public class NotificationService {
         };
         String path = e.cohortId() == null ? "parametres"
                 : cohorts.findById(e.cohortId()).map(c -> "programmes/" + c.getProgramId() + "/cohortes/" + c.getId()).orElse("accueil");
+        if (e.projectId() != null) {
+            notify(e.organizationId(), Set.of(e.invitedByMemberId()), NotificationType.INVITATION_ACCEPTED,
+                    memberId -> payload(who + " a rejoint votre projet", "Vous portez maintenant le projet à plusieurs.", who, null,
+                            "parcours", Map.of("fiche", e.projectId().toString()), Map.of()));
+            return;
+        }
         notify(e.organizationId(), Set.of(e.invitedByMemberId()), NotificationType.INVITATION_ACCEPTED,
                 memberId -> payload(who + " a rejoint la structure", "Invitation acceptée, en tant que " + role + ".", who, null,
                         path, Map.of(), Map.of()));

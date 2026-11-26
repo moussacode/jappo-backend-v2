@@ -267,6 +267,18 @@ public class CohortService implements CohortEnrollmentPort, CohortUsage {
         enroll(memberId, cohortId, proposedProjectName, firstName);
     }
 
+    @Override
+    public void addHolder(UUID memberId, UUID projectId) {
+        Project project = projects.findById(projectId).orElseThrow(() ->
+                ApiException.conflict("INVALID_TRANSITION", "Ce projet n'existe plus."));
+        project.addHolder(memberId, TenantContext.require());
+    }
+
+    @Override
+    public java.util.Optional<String> projectName(UUID projectId) {
+        return projects.findById(projectId).map(Project::getName);
+    }
+
     /** Crée le projet de l'entrepreneur et sa participation à la cohorte. */
     public Enrollment enroll(UUID memberId, UUID cohortId, String proposedProjectName, String firstName) {
         Cohort cohort = cohorts.findById(cohortId).filter(c -> !c.isClosed()).orElseThrow(() ->

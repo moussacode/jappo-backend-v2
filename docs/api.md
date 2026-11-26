@@ -323,8 +323,13 @@ Précisions de l'étape 7 (implémentation) :
 | GET | `/projects` | A ; C (projets de ses cohortes) | **Écran Projets**. Filtres `programId`, `cohortId`, `status` (`IN_PROGRESS`, `COMPLETED`, `ON_HOLD`, `DROPPED`), `late`, `stalled`, `q` ; tri `name`, `program`, `cohort`, `progress`, `currentStep`, `status`, `lateCount`, `pendingReviewCount`, `daysInStep`, `lastActivityAt` |
 | GET | `/projects/export.csv` | A ; C (même périmètre) | Mêmes filtres et tri ; `columns` = colonnes affichées ; CSV UTF-8 en flux |
 | GET | `/projects/{id}` | A, C·c, E·p | Projet, porteurs, **chemin**, participations |
-| PATCH | `/projects/{id}` | A, E·p | Nom, description, secteur |
-| PUT | `/projects/{id}/holders` | A | Porteurs (membres entrepreneurs) |
+| PATCH | `/projects/{id}` | A, E·p | Fiche : nom, accroche, description, secteur, ville, site ; `version` obligatoire (409 si un autre porteur a modifié entre-temps) |
+| PUT, DELETE | `/projects/{id}/logo` | A, E·p | Logo : image PNG, JPEG ou WebP déjà téléversée, 2 Mo au plus |
+| GET | `/projects/{id}/logo` | A, C·c, E·p | Image du logo (affichée telle quelle, `nosniff`, `sandbox`) |
+| GET | `/projects/{id}/team` | A, C·c, E·p | Porteurs ; pour les porteurs et l'admin, invitations en attente |
+| POST | `/projects/{id}/holder-invitations` | A, E·p | Inviter un co-porteur par email (un entrepreneur déjà membre accepte une fois connecté ; un admin ou un coach ne peut pas être porteur) |
+| DELETE | `/projects/{id}/holder-invitations/{invitationId}` | A, E·p | Annuler l'invitation d'un co-porteur |
+| DELETE | `/projects/{id}/holders/{memberId}` | A, E·p | Retirer un porteur, ou quitter le projet ; le dernier reste (409 `LAST_HOLDER`) |
 | POST | `/projects/{id}/enrollments` | A | Réintégrer dans une cohorte (projet sans participation en cours) |
 | GET | `/enrollments/{id}` | A, C·c, E·p | Participation : progression par étape, état de chaque activité, échéances |
 | POST | `/enrollments/{id}/end` | A | Mettre fin : `COMPLETED`, `ON_HOLD` ou `DROPPED`, motif facultatif |

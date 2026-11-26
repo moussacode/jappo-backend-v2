@@ -50,7 +50,7 @@ public class JourneyController {
         });
         Map<UUID, People.Person> names = people.of(ids);
         LocalDate today = cohorts.today();
-        return Map.of("items", items.stream().map(j -> JourneyItem.of(j, names, today)).toList());
+        return Map.of("items", items.stream().map(j -> JourneyItem.of(j, names, today, true)).toList());
     }
 
     @Operation(summary = "Une participation", description = "Projet, porteurs, chemin, progression par étape. Admin, coach de la cohorte, porteur.")
@@ -70,7 +70,7 @@ public class JourneyController {
     private JourneyItem item(TrackingService.Journey j) {
         Set<UUID> ids = new HashSet<>(j.project().holderIds());
         ids.addAll(j.cohort().facilitatorIds());
-        return JourneyItem.of(j, people.of(ids), cohorts.today());
+        return JourneyItem.of(j, people.of(ids), cohorts.today(), sn.jappo.cohort.app.ProjectService.canEdit(CurrentMember.require(), j.project()));
     }
 
     @Operation(summary = "Marquer une activité faite", description = "Activité sans livrable : porteur, coach de la cohorte ou admin.")

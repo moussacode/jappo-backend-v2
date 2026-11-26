@@ -141,21 +141,30 @@ public final class CohortDtos {
     public record Ref(UUID id, String title) {
     }
 
-    public record JourneyItem(Ref project, CohortRef cohort, Ref program, Ref nextProgram, EnrollmentResponse enrollment,
-                              List<StepProgress> steps, List<TrackingService.PathItem> path) {
-        public static JourneyItem of(TrackingService.Journey j, Map<UUID, People.Person> names, LocalDate today) {
+    /** Fiche du projet ; `title` garde le nom (compatibilité des écrans). */
+    public record ProjectInfo(UUID id, String title, String tagline, String description, String sector, String city, String website,
+                              boolean hasLogo, int version) {
+        public static ProjectInfo of(sn.jappo.cohort.domain.Project p) {
+            return new ProjectInfo(p.getId(), p.getName(), p.getTagline(), p.getDescription(), p.getSector(), p.getCity(), p.getWebsite(),
+                    p.getLogoFileId() != null, p.getVersion());
+        }
+    }
+
+    public record JourneyItem(ProjectInfo project, CohortRef cohort, Ref program, Ref nextProgram, EnrollmentResponse enrollment,
+                              List<StepProgress> steps, List<TrackingService.PathItem> path, boolean canEditProject) {
+        public static JourneyItem of(TrackingService.Journey j, Map<UUID, People.Person> names, LocalDate today, boolean canEditProject) {
             List<StepProgress> steps = j.view().progress().steps().stream().map(s -> new StepProgress(s.step().getId(), s.step().getTitle(),
                     s.required(), s.done(), s.activities().stream().map(a -> new ActivityProgress(a.activity().getId(),
                     a.activity().getTitle(), a.activity().getDescription(), a.activity().getKind(), a.activity().isRequired(),
                     a.activity().getDeliverableFormat(), a.dueDate(), a.state(), a.completedAt(), a.deliverable(), a.versionCount()))
                     .toList())).toList();
             Cohort c = j.cohort();
-            return new JourneyItem(new Ref(j.project().getId(), j.project().getName()),
+            return new JourneyItem(ProjectInfo.of(j.project()),
                     new CohortRef(c.getId(), c.getName(), c.getStartDate(), c.getPlannedEndDate(), c.status(today),
                             PersonResponse.of(c.facilitatorIds(), names)),
                     new Ref(j.program().getId(), j.program().getTitle()),
                     j.nextProgram() == null ? null : new Ref(j.nextProgram().getId(), j.nextProgram().getTitle()),
-                    EnrollmentResponse.of(j.view(), names), steps, j.path());
+                    EnrollmentResponse.of(j.view(), names), steps, j.path(), canEditProject);
         }
     }
 
