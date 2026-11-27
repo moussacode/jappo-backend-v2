@@ -18,6 +18,8 @@ import sn.jappo.cohort.api.dto.CohortDtos.CohortActivityResponse;
 import sn.jappo.cohort.api.dto.CohortDtos.CohortContentResponse;
 import sn.jappo.cohort.api.dto.CohortDtos.CohortResponse;
 import sn.jappo.cohort.api.dto.CohortDtos.DashboardResponse;
+import sn.jappo.cohort.api.dto.CohortDtos.HomeResponse;
+import sn.jappo.cohort.api.dto.CohortDtos.ProgramRef;
 import sn.jappo.cohort.api.dto.CohortDtos.DueDateRequest;
 import sn.jappo.cohort.api.dto.CohortDtos.EnrollmentResponse;
 import sn.jappo.cohort.api.dto.CohortDtos.FacilitatorsRequest;
@@ -146,6 +148,22 @@ public class CohortController {
         LocalDate today = cohorts.today();
         return new DashboardResponse(programId, d.cohorts().stream().map(s -> CohortResponse.of(s, names, today)).toList(),
                 d.distribution(), d.finished(), d.alerts());
+    }
+
+    @Operation(summary = "Accueil", description = "Dans tous les programmes visibles : alertes (à relire, retards, blocages), "
+            + "cohortes en cours et à venir, séances et ateliers des 14 prochains jours. Admin : tout ; coach : ses cohortes.")
+    @Authorize(Action.COHORT_VIEW)
+    @GetMapping("/home")
+    public HomeResponse home(@PathVariable UUID orgId) {
+        TrackingService.Home h = tracking.home(CurrentMember.require());
+        Set<UUID> ids = new HashSet<>();
+        h.cohorts().forEach(s -> ids.addAll(s.cohort().facilitatorIds()));
+        Map<UUID, People.Person> names = people.of(ids);
+        LocalDate today = cohorts.today();
+        return new HomeResponse(
+                h.programTitles().entrySet().stream().map(e -> new ProgramRef(e.getKey(), e.getValue())).toList(),
+                h.cohorts().stream().map(s -> CohortResponse.of(s, names, today)).toList(),
+                h.alerts(), h.upcoming(), h.activeProjects(), h.finishedProjects());
     }
 
     private CohortResponse response(Cohort cohort) {

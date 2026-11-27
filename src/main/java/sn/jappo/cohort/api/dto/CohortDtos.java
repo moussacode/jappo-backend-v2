@@ -128,6 +128,14 @@ public final class CohortDtos {
                                     int finished, List<TrackingService.Alert> alerts) {
     }
 
+    public record ProgramRef(UUID id, String title) {
+    }
+
+    /** Accueil d'un admin ou d'un coach (GET /home). */
+    public record HomeResponse(List<ProgramRef> programs, List<CohortResponse> cohorts, List<TrackingService.Alert> alerts,
+                               List<TrackingService.Upcoming> upcoming, int activeProjects, int finishedProjects) {
+    }
+
     // ------------------------------------------------------------------ Mon parcours
 
     public record ActivityProgress(UUID id, String title, String description, Activity.Kind kind, boolean required,

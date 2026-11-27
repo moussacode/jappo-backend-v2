@@ -60,7 +60,8 @@ public class DevProgramSeeder implements ApplicationRunner {
                             new A("Mener 10 entretiens clients", Kind.TASK, DeliverableFormat.FILE, null, 14),
                             a("Atelier idéation", Kind.WORKSHOP, null))),
                     new S("Proposition de valeur", List.of(
-                            a("Atelier proposition de valeur", Kind.SESSION, null),
+                            // J+48 : dans 3 jours pour la Cohorte 2026-B (commencée il y a 45 jours), visible sur l'accueil.
+                            new A("Atelier proposition de valeur", Kind.WORKSHOP, null, null, 48),
                             new A("Business Model Canvas v1", Kind.TASK, DeliverableFormat.DOCUMENT, "BMC", 30))),
                     new S("Prototype MVP", List.of(
                             a("Définir le périmètre du MVP", Kind.TASK, DeliverableFormat.TEXT),
@@ -79,7 +80,8 @@ public class DevProgramSeeder implements ApplicationRunner {
                             new A("Business plan", Kind.TASK, DeliverableFormat.DOCUMENT, "BUSINESS_PLAN", null),
                             new A("Business Model Canvas v2", Kind.TASK, DeliverableFormat.DOCUMENT, "BMC", null))),
                     new S("Mentorat stratégique", List.of(
-                            a("Séances de mentorat", Kind.SESSION, null),
+                            // J+26 : dans 6 jours pour la Cohorte 2026 d'incubation (commencée il y a 20 jours).
+                            new A("Séance de mentorat", Kind.SESSION, null, null, 26),
                             a("Plan d'action à 6 mois", Kind.TASK, DeliverableFormat.TEXT))))),
             new P("Post-incubation / Accélération", "Accélérer la croissance, structurer la gouvernance et lever des fonds.", List.of(
                     new S("Croissance", List.of(

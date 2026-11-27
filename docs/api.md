@@ -337,7 +337,7 @@ Précisions de l'étape 7 (implémentation) :
 | PUT | `/enrollments/{id}/completions/{cohortActivityId}` | A, C·c, E·p | Marquer faite une activité sans livrable |
 | DELETE | `/enrollments/{id}/completions/{cohortActivityId}` | A, C·c, E·p | Marquer non faite |
 | GET | `/my-journey` | E | **Mon parcours** : ses projets, chemin, progression, « à faire maintenant », étapes et activités, prochaine séance |
-| GET | `/home` | A, C | **Accueil** : alertes de tous ses programmes, livrables à relire, prochaines séances, premiers pas |
+| GET | `/home` | A, C (ses cohortes seulement) | **Accueil** : dans tous ses programmes, alertes (livrables à relire en tête, puis retards et blocages, des plus anciens aux plus récents), cohortes en cours et à venir, séances et ateliers des 14 prochains jours, nombre de projets en cours et terminés. Les premiers pas se calculent côté écran |
 | GET | `/search?q=` | M | Recherche ⌘K, limitée à ce que la personne peut voir |
 
 ### 8.6 Livrables
