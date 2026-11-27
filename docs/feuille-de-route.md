@@ -10,11 +10,11 @@ structure, programmes, cohortes (navigation en onglets), enregistrement explicit
 
 ## Phase 1 : indispensable (V0)
 
-1. **Notifications** : cloche dans l'application, en temps réel, et emails (livrable rendu,
+1. ✓ **Notifications** (étape 10) : cloche dans l'application, en temps réel, et emails (livrable rendu,
    correction demandée, validé, nouveau message, invitation), avec des préférences par personne.
-2. **Le projet de l'entrepreneur** : modifier le nom, la description, le secteur et le logo,
+2. ✓ **Le projet de l'entrepreneur** (étape 11) : modifier le nom, la description, le secteur et le logo,
    gérer les co-porteurs.
-3. **Accueil réel** (admin, coach) : livrables à relire, retards et blocages de tous ses
+3. ✓ **Accueil réel** (admin, coach, étape 12) : livrables à relire, retards et blocages de tous ses
    programmes, prochaines séances, premiers pas.
 4. **Écran Projets** : tous les projets, avec filtres et recherche.
 5. **Recherche globale** (Ctrl+K) sur les vraies données.
