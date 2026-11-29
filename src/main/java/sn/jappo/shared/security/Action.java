@@ -57,6 +57,10 @@ public enum Action {
     RESOURCE_VIEW(ADMIN, FACILITATOR, PARTICIPANT),
     /** Ses propres ressources (page Ressources) : chacun les siennes, et celles partagées avec ses projets. */
     PERSONAL_RESOURCES(ADMIN, FACILITATOR, PARTICIPANT),
+    /** Messagerie : lire et écrire dans ses canaux, conversations privées (ChatService). */
+    CHAT(ADMIN, FACILITATOR, PARTICIPANT),
+    /** Créer un canal thématique : l'admin ; un coach, pour une de ses cohortes. */
+    CHAT_CHANNEL_CREATE(ADMIN, FACILITATOR),
     /** Voir les séances (l'admin : toutes ; les autres : les leurs, MeetingService). */
     MEETING_VIEW(ADMIN, FACILITATOR, PARTICIPANT),
     /** Planifier une séance : l'admin ; un coach, dans ses cohortes. */

@@ -496,6 +496,30 @@ Précisions (étape 10) :
 | `/swagger-ui` | Documentation interactive, **en profil `dev` uniquement** |
 | `/ws` | WebSocket (§ 7) |
 
+### 8.13 Messagerie (étape 19)
+
+Canaux à la manière de Slack. **Cohorte** : ses coachs et les porteurs de ses projets en cours ;
+**projet** : ses porteurs et les coachs de sa cohorte (tous deux créés tout seuls) ; **thématique** :
+créé par l'admin (pour une cohorte ou toute la structure) ou par un coach (pour une de ses cohortes) ;
+**privé** : deux membres. L'admin lit tous les canaux, sauf les conversations privées des autres. Les
+audiences se calculent : rien à tenir à jour quand un projet entre ou sort d'une cohorte.
+
+| Méthode | Chemin | Droits | Rôle |
+|---|---|---|---|
+| GET | `/channels` | M | Ses canaux (créés au besoin), avec `unread` et le dernier message (`last`) |
+| GET | `/channels/{id}`, `/channels/{id}/members` | audience | Un canal ; qui le lit |
+| POST | `/channels` | A, C·c | Canal thématique `{name, description, cohortId}` (un coach : `cohortId` d'une de ses cohortes, sinon 422 `COHORT_REQUIRED`) |
+| POST | `/channels/{id}/archive` | A, auteur | Archiver un canal thématique |
+| POST | `/channels/direct` | M | Conversation privée `{memberId}`, retrouvée ou créée ; un entrepreneur écrit à l'équipe et aux entrepreneurs de ses cohortes (sinon 404) |
+| GET | `/chat/contacts` | M | À qui l'on peut écrire |
+| POST | `/channels/{id}/read` | audience | Lu jusqu'à maintenant |
+| GET | `/channels/{id}/messages` | audience | Ordre chronologique : `limit` (50) messages avant `before`, ou ceux créés, modifiés ou supprimés après `after` |
+| POST | `/channels/{id}/messages` | audience | `{body, fileId, resourceId}` : texte (4 000 caractères), fichier téléversé, ressource que l'on voit ; événement `chat.message` à l'audience |
+| PATCH | `/messages/{id}` | auteur | Modifier ; événement `chat.message.updated` |
+| DELETE | `/messages/{id}` | auteur, A | Supprimer (le message reste, vidé) |
+| GET | `/channels/{id}/files` | audience | Fichiers et ressources partagés, les plus récents d'abord |
+| GET | `/messages/{id}/file` | audience | Le fichier joint, ou celui de la ressource partagée |
+
 ---
 
 ## 9. Correspondance écrans ↔ routes
