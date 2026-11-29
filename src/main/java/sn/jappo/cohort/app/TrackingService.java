@@ -335,7 +335,7 @@ public class TrackingService {
 
     // ------------------------------------------------------------------ interne
 
-    private int stalledThreshold() {
+    int stalledThreshold() {
         return organizations.findById(TenantContext.require()).map(o -> o.getStalledThresholdDays()).orElse(21);
     }
 
@@ -362,7 +362,7 @@ public class TrackingService {
         return alerts;
     }
 
-    private Map<UUID, List<EnrollmentView>> views(List<Cohort> list) {
+    Map<UUID, List<EnrollmentView>> views(List<Cohort> list) {
         if (list.isEmpty()) return Map.of();
         List<UUID> ids = list.stream().map(Cohort::getId).toList();
         Map<UUID, Cohort> byId = list.stream().collect(Collectors.toMap(Cohort::getId, Function.identity()));

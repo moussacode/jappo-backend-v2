@@ -16,7 +16,8 @@ structure, programmes, cohortes (navigation en onglets), enregistrement explicit
    gérer les co-porteurs.
 3. ✓ **Accueil réel** (admin, coach, étape 12) : livrables à relire, retards et blocages de tous ses
    programmes, prochaines séances, premiers pas.
-4. **Écran Projets** : tous les projets, avec filtres et recherche.
+4. ✓ **Écran Projets** (étape 13) : tous les projets, vues (en cours, en retard, bloqués, terminés,
+   arrêtés), recherche, filtres programme et cohorte, tri, colonnes au choix, export CSV.
 5. **Recherche globale** (Ctrl+K) sur les vraies données.
 
 La mise en ligne attend.

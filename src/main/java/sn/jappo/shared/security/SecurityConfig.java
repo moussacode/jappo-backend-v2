@@ -95,7 +95,7 @@ public class SecurityConfig implements WebMvcConfigurer {
         config.setAllowedOrigins(List.of(properties.frontendUrl()));
         config.setAllowedMethods(List.of("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"));
         config.setAllowedHeaders(List.of("Authorization", "Content-Type", "X-Requested-With", "Idempotency-Key"));
-        config.setExposedHeaders(List.of("Location", "Retry-After", "X-Trace-Id"));
+        config.setExposedHeaders(List.of("Location", "Retry-After", "X-Trace-Id", "Content-Disposition"));
         config.setAllowCredentials(true);
         config.setMaxAge(3600L);
         UrlBasedCorsConfigurationSource source = new UrlBasedCorsConfigurationSource();

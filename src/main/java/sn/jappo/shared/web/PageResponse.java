@@ -38,13 +38,22 @@ public record PageResponse<T>(List<T> items, PageInfo page) {
         }
         if (sort == null || sort.isEmpty()) return PageRequest.of(number, pageSize, defaultSort);
         List<Sort.Order> orders = new ArrayList<>();
+        // Spring découpe un seul `sort=name,desc` en deux valeurs : un sens (asc, desc) s'applique au champ qui le précède.
         for (String spec : sort) {
-            String[] parts = spec.split(",", 2);
-            String property = allowedSorts.get(parts[0]);
-            if (property == null) throw new ApiException(org.springframework.http.HttpStatus.BAD_REQUEST, "MALFORMED_REQUEST",
-                    "Tri non disponible : " + parts[0] + ".");
-            boolean desc = parts.length > 1 && parts[1].equalsIgnoreCase("desc");
-            orders.add(desc ? Sort.Order.desc(property) : Sort.Order.asc(property));
+            for (String part : spec.split(",")) {
+                String token = part.trim();
+                if (token.isEmpty()) continue;
+                boolean direction = token.equalsIgnoreCase("asc") || token.equalsIgnoreCase("desc");
+                String property = direction ? null : allowedSorts.get(token);
+                if (direction && !orders.isEmpty()) {
+                    Sort.Order last = orders.removeLast();
+                    orders.add(token.equalsIgnoreCase("desc") ? last.with(Sort.Direction.DESC) : last.with(Sort.Direction.ASC));
+                    continue;
+                }
+                if (property == null) throw new ApiException(org.springframework.http.HttpStatus.BAD_REQUEST, "MALFORMED_REQUEST",
+                        "Tri non disponible : " + token + ".");
+                orders.add(Sort.Order.asc(property));
+            }
         }
         return PageRequest.of(number, pageSize, Sort.by(orders));
     }

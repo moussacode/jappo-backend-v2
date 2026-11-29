@@ -320,8 +320,8 @@ Précisions de l'étape 7 (implémentation) :
 
 | Méthode | Chemin | Droits | Rôle |
 |---|---|---|---|
-| GET | `/projects` | A ; C (projets de ses cohortes) | **Écran Projets**. Filtres `programId`, `cohortId`, `status` (`IN_PROGRESS`, `COMPLETED`, `ON_HOLD`, `DROPPED`), `late`, `stalled`, `q` ; tri `name`, `program`, `cohort`, `progress`, `currentStep`, `status`, `lateCount`, `pendingReviewCount`, `daysInStep`, `lastActivityAt` |
-| GET | `/projects/export.csv` | A ; C (même périmètre) | Mêmes filtres et tri ; `columns` = colonnes affichées ; CSV UTF-8 en flux |
+| GET | `/projects` | A ; C (projets de ses cohortes) | **Écran Projets**. Filtres `programId`, `cohortId`, `status` répétable (`IN_PROGRESS`, `COMPLETED` — inclut les promus —, `PROMOTED`, `ON_HOLD`, `DROPPED`), `late`, `stalled`, `q` (nom du projet ou d'un porteur, sans accents ni casse) ; tri `name`, `program`, `cohort`, `progress`, `currentStep`, `status`, `lateCount`, `pendingReviewCount`, `daysInStep`, `lastActivityAt` (défaut : en cours d'abord, puis par nom). Chaque projet avec sa participation la plus récente parmi les cohortes retenues. En plus de `items` et `page` : `counts` (`all`, `inProgress`, `late`, `stalled`, `finished`, `stopped`), calculés avant les filtres de statut |
+| GET | `/projects/export.csv` | A ; C (même périmètre) | Mêmes filtres et tri, toutes les lignes ; `columns` répétable = colonnes affichées (`name`, `holders`, `program`, `cohort`, `currentStep`, `progress`, `status`, `lateCount`, `pendingReviewCount`, `daysInStep`, `lastActivityAt`, `coaches` ; défaut : celles de l'écran). CSV UTF-8 avec BOM, séparateur `;` (Excel en français) ; une valeur qui commence par `= + - @` est préfixée d'une apostrophe (pas de formule exécutée) |
 | GET | `/projects/{id}` | A, C·c, E·p | Projet, porteurs, **chemin**, participations |
 | PATCH | `/projects/{id}` | A, E·p | Fiche : nom, accroche, description, secteur, ville, site ; `version` obligatoire (409 si un autre porteur a modifié entre-temps) |
 | PUT, DELETE | `/projects/{id}/logo` | A, E·p | Logo : image PNG, JPEG ou WebP déjà téléversée, 2 Mo au plus |
