@@ -18,7 +18,8 @@ structure, programmes, cohortes (navigation en onglets), enregistrement explicit
    programmes, prochaines séances, premiers pas.
 4. ✓ **Écran Projets** (étape 13) : tous les projets, vues (en cours, en retard, bloqués, terminés,
    arrêtés), recherche, filtres programme et cohorte, tri, colonnes au choix, export CSV.
-5. **Recherche globale** (Ctrl+K) sur les vraies données.
+5. ✓ **Recherche globale** (Ctrl+K, étape 14) sur les vraies données : programmes, cohortes,
+   projets, membres, activités et actions, dans le périmètre de chaque rôle.
 
 La mise en ligne attend.
 

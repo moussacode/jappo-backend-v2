@@ -338,7 +338,7 @@ Précisions de l'étape 7 (implémentation) :
 | DELETE | `/enrollments/{id}/completions/{cohortActivityId}` | A, C·c, E·p | Marquer non faite |
 | GET | `/my-journey` | E | **Mon parcours** : ses projets, chemin, progression, « à faire maintenant », étapes et activités, prochaine séance |
 | GET | `/home` | A, C (ses cohortes seulement) | **Accueil** : dans tous ses programmes, alertes (livrables à relire en tête, puis retards et blocages, des plus anciens aux plus récents), cohortes en cours et à venir, séances et ateliers des 14 prochains jours, nombre de projets en cours et terminés. Les premiers pas se calculent côté écran |
-| GET | `/search?q=` | M | Recherche ⌘K, limitée à ce que la personne peut voir |
+| GET | `/search?q=` | A ; C | **Recherche ⌘K** (étape 14), sans accents ni casse, limitée à ce que la personne voit : `programs` (archivés après les actifs), `cohorts` (le coach : les siennes ; closes après), `projects` (nom ou porteur, même périmètre que l'écran Projets), `members` (admin seulement), `activities` (programmes actifs, avec étape et programme). `limit` résultats par groupe (5 par défaut, 1 à 20, sinon 422 `LIMIT_RANGE`), les plus proches d'abord : le nom commence par la recherche, puis un de ses mots, puis il la contient. `q` vide : groupes vides ; plus de 100 caractères : 422 `QUERY_TOO_LONG`. L'entrepreneur n'appelle pas cette route : sa palette cherche dans Mon parcours, déjà chargé |
 
 ### 8.6 Livrables
 
@@ -496,6 +496,7 @@ Chaque écran charge l'essentiel en **une** requête ; les panneaux en chargent 
 | Panneau Projet | `GET /projects/{id}` |
 | Panneau Livrable | `GET …/deliverables/{caid}` + `GET …/comments` |
 | Barre latérale | `GET /programs`, `GET /me` |
+| Recherche ⌘K | `GET /search?q=` (à la frappe, après une courte pause) |
 
 ---
 
