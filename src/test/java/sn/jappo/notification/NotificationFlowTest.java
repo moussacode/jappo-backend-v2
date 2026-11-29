@@ -102,7 +102,8 @@ class NotificationFlowTest extends IntegrationTest {
     @Test
     void les_preferences_sont_respectees() throws Exception {
         JsonNode prefs = getMe(fatou, "/me/notification-preferences").get("items");
-        assertThat(prefs.size()).isEqualTo(6);
+        // Une ligne par type : livrables (5), invitation acceptée, séances (3)
+        assertThat(prefs.size()).isEqualTo(9);
         perform(putRequest("/api/v1/me/notification-preferences"), fatou.accessToken(),
                 "{\"items\":[{\"type\":\"deliverable.changes_requested\",\"inApp\":true,\"email\":false},"
                         + "{\"type\":\"deliverable.comment_created\",\"inApp\":false,\"email\":false}]}", 200);

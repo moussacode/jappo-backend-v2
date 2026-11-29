@@ -51,6 +51,14 @@ public enum Action {
     FILE_UPLOAD(ADMIN, FACILITATOR, PARTICIPANT),
     /** Modifier la fiche d'un projet et ses porteurs : les porteurs et l'admin (ProjectService). */
     PROJECT_EDIT(ADMIN, PARTICIPANT),
+    /** Voir les séances (l'admin : toutes ; les autres : les leurs, MeetingService). */
+    MEETING_VIEW(ADMIN, FACILITATOR, PARTICIPANT),
+    /** Planifier une séance : l'admin ; un coach, dans ses cohortes. */
+    MEETING_PLAN(ADMIN, FACILITATOR),
+    /** Modifier, annuler, participants, présence, compte rendu : l'admin et l'animateur (MeetingService). */
+    MEETING_MANAGE(ADMIN, FACILITATOR),
+    /** Entrer dans la salle de visio : participants, animateur, admin. */
+    MEETING_JOIN(ADMIN, FACILITATOR, PARTICIPANT),
     /** Ses notifications (la cloche) : chacun ne voit que les siennes. */
     NOTIFICATION_VIEW(ADMIN, FACILITATOR, PARTICIPANT);
 

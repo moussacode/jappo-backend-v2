@@ -1,0 +1,188 @@
+package sn.jappo.meeting.domain;
+
+import jakarta.persistence.CollectionTable;
+import jakarta.persistence.Column;
+import jakarta.persistence.ElementCollection;
+import jakarta.persistence.Embeddable;
+import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
+import jakarta.persistence.FetchType;
+import jakarta.persistence.JoinColumn;
+import jakarta.persistence.Table;
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.type.SqlTypes;
+import sn.jappo.shared.domain.TenantEntity;
+
+import java.time.Duration;
+import java.time.Instant;
+import java.util.HashSet;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+import java.util.UUID;
+import java.util.function.Function;
+import java.util.stream.Collectors;
+
+/**
+ * Séance : un rendez-vous en visio (salle LiveKit) ou en présentiel (un lieu), animé par un membre,
+ * avec des participants (docs/produit.md, § 6.11). Son statut se calcule à partir des horaires et
+ * de l'annulation ; il n'est pas stocké.
+ */
+@Entity
+@Table(name = "meeting")
+public class Meeting extends TenantEntity {
+
+    public enum Mode { ONLINE, IN_PERSON }
+
+    public enum Status { UPCOMING, LIVE, ENDED, CANCELLED }
+
+    /** On entre dans la salle un peu avant le début, et on peut y rester un peu après la fin. */
+    public static final Duration JOIN_MARGIN = Duration.ofMinutes(15);
+
+    /** {@code attendedAt} : présence (première entrée dans la salle, ou cochée par l'animateur). */
+    @Embeddable
+    public record Participant(@Column(name = "member_id", nullable = false) UUID memberId,
+                              @Column(name = "organization_id", nullable = false) UUID organizationId,
+                              @Column(name = "attended_at") Instant attendedAt) {
+    }
+
+    @Column(nullable = false, length = 200)
+    private String title;
+
+    @Column(columnDefinition = "TEXT")
+    private String description;
+
+    @Column(name = "starts_at", nullable = false)
+    private Instant startsAt;
+
+    @JdbcTypeCode(SqlTypes.SMALLINT)
+    @Column(name = "duration_minutes", nullable = false)
+    private int durationMinutes;
+
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false)
+    private Mode mode;
+
+    @Column(length = 255)
+    private String location;
+
+    @Column(name = "room_name", length = 100)
+    private String roomName;
+
+    @Column(name = "host_member_id", nullable = false)
+    private UUID hostMemberId;
+
+    @Column(name = "cohort_id", updatable = false)
+    private UUID cohortId;
+
+    @Column(name = "enrollment_id", updatable = false)
+    private UUID enrollmentId;
+
+    @Column(name = "cohort_activity_id", updatable = false)
+    private UUID cohortActivityId;
+
+    @Column(columnDefinition = "TEXT")
+    private String summary;
+
+    @Column(name = "cancelled_at")
+    private Instant cancelledAt;
+
+    /** Petite liste, toujours citée avec la séance. */
+    @ElementCollection(fetch = FetchType.EAGER)
+    @CollectionTable(name = "meeting_participant", joinColumns = @JoinColumn(name = "meeting_id"))
+    private Set<Participant> participants = new HashSet<>();
+
+    protected Meeting() {
+    }
+
+    public Meeting(UUID hostMemberId, UUID cohortId, UUID enrollmentId, UUID cohortActivityId) {
+        this.hostMemberId = hostMemberId;
+        this.cohortId = cohortId;
+        this.enrollmentId = enrollmentId;
+        this.cohortActivityId = cohortActivityId;
+    }
+
+    /** Titre, horaires, lieu. Une séance en ligne a toujours une salle (créée à la demande, jamais réutilisée). */
+    public void plan(String title, String description, Instant startsAt, int durationMinutes, Mode mode, String location) {
+        this.title = title;
+        this.description = description;
+        this.startsAt = startsAt;
+        this.durationMinutes = durationMinutes;
+        this.mode = mode;
+        this.location = mode == Mode.IN_PERSON ? location : null;
+        if (mode == Mode.ONLINE && roomName == null) roomName = "jappo-" + UUID.randomUUID();
+        if (mode == Mode.IN_PERSON) roomName = null;
+    }
+
+    public Status status(Instant now) {
+        if (cancelledAt != null) return Status.CANCELLED;
+        if (now.isBefore(startsAt)) return Status.UPCOMING;
+        return now.isBefore(endsAt()) ? Status.LIVE : Status.ENDED;
+    }
+
+    /** La salle est ouverte 15 minutes avant le début et jusqu'à 15 minutes après la fin. */
+    public boolean isJoinable(Instant now) {
+        return mode == Mode.ONLINE && cancelledAt == null
+                && !now.isBefore(startsAt.minus(JOIN_MARGIN)) && now.isBefore(endsAt().plus(JOIN_MARGIN));
+    }
+
+    public Instant endsAt() {
+        return startsAt.plus(Duration.ofMinutes(durationMinutes));
+    }
+
+    /** Remplace les participants en gardant la présence de ceux qui restent. L'animateur n'en fait pas partie. */
+    public void replaceParticipants(Set<UUID> memberIds, UUID organizationId) {
+        Map<UUID, Participant> kept = participants.stream().collect(Collectors.toMap(Participant::memberId, Function.identity()));
+        participants.clear();
+        for (UUID id : memberIds) {
+            if (id.equals(hostMemberId)) continue;
+            participants.add(Optional.ofNullable(kept.get(id)).orElse(new Participant(id, organizationId, null)));
+        }
+    }
+
+    /** Présence d'un participant ; sans effet pour l'animateur. {@code at} nul : absent. */
+    public void markAttendance(UUID memberId, Instant at) {
+        participants.stream().filter(p -> p.memberId().equals(memberId)).findFirst().ifPresent(p -> {
+            participants.remove(p);
+            participants.add(new Participant(p.memberId(), p.organizationId(), at));
+        });
+    }
+
+    /** Première entrée dans la salle : vaut présence (les entrées suivantes ne la changent pas). */
+    public void recordArrival(UUID memberId, Instant at) {
+        participants.stream().filter(p -> p.memberId().equals(memberId) && p.attendedAt() == null).findFirst()
+                .ifPresent(p -> markAttendance(memberId, at));
+    }
+
+    public void cancel(Instant at) {
+        this.cancelledAt = at;
+    }
+
+    public void writeSummary(String summary) {
+        this.summary = summary;
+    }
+
+    public boolean involves(UUID memberId) {
+        return hostMemberId.equals(memberId) || participants.stream().anyMatch(p -> p.memberId().equals(memberId));
+    }
+
+    public Set<UUID> participantIds() {
+        return participants.stream().map(Participant::memberId).collect(Collectors.toUnmodifiableSet());
+    }
+
+    public Set<Participant> getParticipants() { return Set.copyOf(participants); }
+    public String getTitle() { return title; }
+    public String getDescription() { return description; }
+    public Instant getStartsAt() { return startsAt; }
+    public int getDurationMinutes() { return durationMinutes; }
+    public Mode getMode() { return mode; }
+    public String getLocation() { return location; }
+    public String getRoomName() { return roomName; }
+    public UUID getHostMemberId() { return hostMemberId; }
+    public UUID getCohortId() { return cohortId; }
+    public UUID getEnrollmentId() { return enrollmentId; }
+    public UUID getCohortActivityId() { return cohortActivityId; }
+    public String getSummary() { return summary; }
+    public Instant getCancelledAt() { return cancelledAt; }
+}

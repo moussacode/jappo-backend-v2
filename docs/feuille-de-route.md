@@ -25,7 +25,8 @@ La mise en ligne attend.
 
 ## Phase 2 : bien accompagner
 
-6. **Séances et réunions sur la plateforme** : planifier, rejoindre en visio, présence, compte rendu.
+6. ✓ **Séances et réunions sur la plateforme** (étape 15) : planifier (Accueil, cohorte, projet,
+   activité de type séance), rejoindre en visio (LiveKit, onglet à part), présence, compte rendu.
 7. **Ressources** : bibliothèque, jointe aux activités.
 8. **Activités propres à une cohorte ou à un seul projet.**
 9. **Mettre à jour une cohorte en cours depuis son programme** : voir les différences et choisir

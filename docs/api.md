@@ -403,13 +403,20 @@ logo), avec les droits de cet objet. Il n'y a pas de route générique de télé
 
 | Méthode | Chemin | Droits | Rôle |
 |---|---|---|---|
-| GET | `/meetings` | A (toutes) ; C, E (les siennes) | Filtres `from`, `to`, `cohortId`, `enrollmentId` |
-| POST | `/meetings` | A, C·c | Planifier (en ligne ou en présentiel, participants, rattachement facultatif) |
-| GET | `/meetings/{id}` | A, participants | Détails |
-| PATCH | `/meetings/{id}` | A, animateur | Modifier, compte rendu |
-| PUT | `/meetings/{id}/participants` | A, animateur | Participants |
-| POST | `/meetings/{id}/cancel` | A, animateur | Annuler |
-| POST | `/meetings/{id}/join` | participants | Jeton LiveKit et adresse de la salle (refusé hors de la plage horaire élargie de 15 minutes) |
+| GET | `/meetings` | A (toutes) ; C (les siennes, et toutes celles d'une de ses cohortes avec `cohortId` ou `enrollmentId`) ; E (les siennes) | Séances pas terminées avant `from` (défaut : maintenant) et commençant avant `to` (défaut : un an plus tard, 18 mois au plus), par date. Filtres `cohortId`, `enrollmentId` |
+| GET | `/meetings/candidates` | A, C·c | Personnes à inviter : l'équipe (admins, coachs) et les porteurs des projets en cours de la cohorte (`cohortId`) ou du projet (`enrollmentId`), avec le nom de leur projet |
+| POST | `/meetings` | A, C·c | Planifier : `plan` (`title`, `description`, `startsAt`, `durationMinutes` 5 à 480, `mode` `ONLINE` ou `IN_PERSON`, `location` obligatoire en présentiel), rattachement facultatif (`cohortId`, `enrollmentId`, `cohortActivityId` d'une séance ou d'un atelier), `participantIds` (100 au plus ; un coach n'invite que l'équipe et les entrepreneurs de la cohorte : 422 `PARTICIPANT_OUT_OF_SCOPE`). L'animateur est la personne qui planifie. Participants prévenus (`meeting.scheduled`) |
+| GET | `/meetings/{id}` | A, animateur, participants, C·c | Détails : statut calculé (`UPCOMING`, `LIVE`, `ENDED`, `CANCELLED`), contexte (cohorte, programme, projet, activité), participants et présence, compte rendu, `canManage`, `canJoin`, `joinOpensAt` |
+| PATCH | `/meetings/{id}` | A, animateur | Modifier titre, description, horaire, durée, mode, lieu ; participants prévenus d'un changement d'horaire ou de lieu (`meeting.updated`). Séance annulée : 409 `MEETING_CANCELLED` |
+| PUT | `/meetings/{id}/participants` | A, animateur | Remplacer les participants (présence gardée pour ceux qui restent) ; les nouveaux sont prévenus si la séance est à venir |
+| PUT | `/meetings/{id}/attendance/{memberId}` | A, animateur | Présence `{present}` ; seulement une fois la séance commencée (409 `MEETING_NOT_STARTED`) |
+| PUT | `/meetings/{id}/summary` | A, animateur | Compte rendu, visible des participants ; vide : supprimé |
+| POST | `/meetings/{id}/cancel` | A, animateur | Annuler ; participants prévenus (`meeting.cancelled`). Séance terminée : 409 `MEETING_ENDED` |
+| POST | `/meetings/{id}/join` | A, animateur, participants | `{url, token}` : jeton LiveKit (JWT signé avec le secret de l'API) valable pour cette seule salle. Ouvert 15 minutes avant le début et jusqu'à 15 minutes après la fin (409 `MEETING_NOT_OPEN`, `MEETING_ENDED`, `MEETING_CANCELLED`, `MEETING_IN_PERSON`) ; visio non configurée : 503 `VIDEO_UNAVAILABLE`. La première entrée d'un participant vaut présence |
+
+Précisions (étape 15) : LiveKit crée la salle à la première entrée, aucun appel au serveur LiveKit
+n'est nécessaire. Le lien des notifications de séance mène à Mon parcours (entrepreneur) ou à
+l'Accueil (équipe), avec `?seance={id}` qui ouvre le panneau de la séance.
 
 ### 8.9 Assistant IA
 

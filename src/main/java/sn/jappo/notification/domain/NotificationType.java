@@ -21,7 +21,13 @@ public enum NotificationType {
     DELIVERABLE_COMMENT("deliverable.comment_created", "Nouveau message", "Un message dans le fil d'un livrable que vous suivez.",
             Audience.ALL, true, true),
     INVITATION_ACCEPTED("invitation.accepted", "Invitation acceptée", "Une personne que vous avez invitée vous rejoint.",
-            Audience.ALL, false, false);
+            Audience.ALL, false, false),
+    MEETING_SCHEDULED("meeting.scheduled", "Séance planifiée", "On vous invite à une séance.",
+            Audience.ALL, true, false),
+    MEETING_UPDATED("meeting.updated", "Séance modifiée", "L'horaire ou le lieu d'une de vos séances change.",
+            Audience.ALL, true, false),
+    MEETING_CANCELLED("meeting.cancelled", "Séance annulée", "Une de vos séances est annulée.",
+            Audience.ALL, true, false);
 
     /** À qui s'adresse le type (pour présenter les préférences). */
     public enum Audience { STAFF, PARTICIPANT, ALL }

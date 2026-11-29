@@ -9,6 +9,7 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 import sn.jappo.cohort.app.People;
 import sn.jappo.cohort.domain.CohortRepositories.CohortRepository;
 import sn.jappo.deliverable.app.DeliverableEvent;
+import sn.jappo.meeting.app.MeetingEvent;
 import sn.jappo.notification.domain.Notification;
 import sn.jappo.notification.domain.NotificationPreference;
 import sn.jappo.notification.domain.NotificationRepositories.NotificationRepository;
@@ -166,6 +167,33 @@ public class NotificationService {
                         path, Map.of(), Map.of()));
     }
 
+    @EventListener
+    public void on(MeetingEvent e) {
+        String actor = name(e.actorMemberId());
+        String where = e.online() ? "En visio" : "À " + e.location();
+        NotificationType type;
+        String title;
+        switch (e.kind()) {
+            case SCHEDULED -> {
+                type = NotificationType.MEETING_SCHEDULED;
+                title = actor + " vous invite à « " + e.title() + " »";
+            }
+            case UPDATED -> {
+                type = NotificationType.MEETING_UPDATED;
+                title = "« " + e.title() + " » change d'horaire ou de lieu";
+            }
+            default -> {
+                type = NotificationType.MEETING_CANCELLED;
+                title = actor + " a annulé « " + e.title() + " »";
+            }
+        }
+        // La date d'abord : c'est ce qu'on cherche en lisant
+        String text = capitalize(e.when()) + " · " + where;
+        notify(e.organizationId(), e.recipientIds(), type, memberId -> payload(title, text, actor, null,
+                e.entrepreneurIds().contains(memberId) ? "parcours" : "accueil",
+                Map.of("seance", e.meetingId().toString()), Map.of("meetingId", e.meetingId().toString())));
+    }
+
     // ------------------------------------------------------------------ cloche
 
     @Transactional(readOnly = true)
@@ -288,6 +316,10 @@ public class NotificationService {
     private String name(UUID memberId) {
         People.Person p = people.of(Set.of(memberId)).get(memberId);
         return p == null ? "Quelqu'un" : (p.firstName() + " " + p.lastName()).strip();
+    }
+
+    private static String capitalize(String text) {
+        return text == null || text.isEmpty() ? "" : Character.toUpperCase(text.charAt(0)) + text.substring(1);
     }
 
     private static String excerpt(String text) {
