@@ -11,9 +11,12 @@ import sn.jappo.program.app.ProgramService;
 import sn.jappo.program.domain.Activity;
 import sn.jappo.program.domain.Program;
 import sn.jappo.program.domain.Step;
+import sn.jappo.resource.app.ResourceRef;
 
 import java.time.Instant;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 
@@ -50,7 +53,9 @@ public final class ProgramDtos {
                                   @NotNull Activity.Kind kind, Boolean required,
                                   @Min(0) @Max(730) Integer dueOffsetDays,
                                   Activity.DeliverableFormat deliverableFormat, UUID documentTemplateId,
-                                  @Min(0) @Max(500) Integer position) {
+                                  @Min(0) @Max(500) Integer position,
+                                  /** Ressources jointes ; absent : inchangées. */
+                                  @Size(max = 50) List<UUID> resourceIds) {
         public Activity.Content content() {
             return new Activity.Content(title, description, kind, required == null || required, dueOffsetDays,
                     deliverableFormat, documentTemplateId);
@@ -90,27 +95,35 @@ public final class ProgramDtos {
 
     public record ActivityResponse(UUID id, UUID stepId, String title, String description, Activity.Kind kind, boolean required,
                                    Integer dueOffsetDays, Activity.DeliverableFormat deliverableFormat, UUID documentTemplateId,
-                                   int position) {
-        public static ActivityResponse of(Activity a) {
+                                   int position, List<ResourceRef> resources) {
+        public static ActivityResponse of(Activity a, Map<UUID, ResourceRef> refs) {
             return new ActivityResponse(a.getId(), a.getStepId(), a.getTitle(), a.getDescription(), a.getKind(), a.isRequired(),
-                    a.getDueOffsetDays(), a.getDeliverableFormat(), a.getDocumentTemplateId(), a.getPosition());
+                    a.getDueOffsetDays(), a.getDeliverableFormat(), a.getDocumentTemplateId(), a.getPosition(),
+                    ResourceRef.sorted(a.resourceIds(), refs));
         }
     }
 
     public record StepResponse(UUID id, String title, String description, int position, List<ActivityResponse> activities) {
-        public static StepResponse of(Step s, List<Activity> activities) {
+        public static StepResponse of(Step s, List<Activity> activities, Map<UUID, ResourceRef> refs) {
             return new StepResponse(s.getId(), s.getTitle(), s.getDescription(), s.getPosition(),
-                    activities.stream().map(ActivityResponse::of).toList());
+                    activities.stream().map(a -> ActivityResponse.of(a, refs)).toList());
         }
 
-        public static StepResponse of(ContentService.StepContent c) {
-            return of(c.step(), c.activities());
+        public static StepResponse of(ContentService.StepContent c, Map<UUID, ResourceRef> refs) {
+            return of(c.step(), c.activities(), refs);
         }
     }
 
+    /** Ressources jointes à ces activités, pour les résoudre en une fois. */
+    public static java.util.Set<UUID> resourceIds(List<Activity> activities) {
+        java.util.Set<UUID> ids = new HashSet<>();
+        activities.forEach(a -> ids.addAll(a.resourceIds()));
+        return ids;
+    }
+
     public record ContentResponse(UUID programId, boolean canEdit, List<StepResponse> items) {
-        public static ContentResponse of(ContentService.ProgramContent c) {
-            return new ContentResponse(c.program().getId(), c.canEdit(), c.steps().stream().map(StepResponse::of).toList());
+        public static ContentResponse of(ContentService.ProgramContent c, Map<UUID, ResourceRef> refs) {
+            return new ContentResponse(c.program().getId(), c.canEdit(), c.steps().stream().map(s -> StepResponse.of(s, refs)).toList());
         }
     }
 }

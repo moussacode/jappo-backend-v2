@@ -1,5 +1,7 @@
 package sn.jappo.cohort.api.dto;
 
+import sn.jappo.resource.app.ResourceRef;
+
 import sn.jappo.cohort.domain.DeliverableStatus;
 
 import jakarta.validation.Valid;
@@ -102,11 +104,11 @@ public final class CohortDtos {
     public record CohortActivityResponse(UUID id, String title, String description, Activity.Kind kind, boolean required,
                                          Activity.DeliverableFormat deliverableFormat, UUID documentTemplateId,
                                          Integer dueOffsetDays, LocalDate dueDate, LocalDate dueDateOverride,
-                                         CohortActivity.Origin origin) {
-        public static CohortActivityResponse of(CohortActivity a, LocalDate start) {
+                                         CohortActivity.Origin origin, List<ResourceRef> resources) {
+        public static CohortActivityResponse of(CohortActivity a, LocalDate start, Map<UUID, ResourceRef> refs) {
             return new CohortActivityResponse(a.getId(), a.getTitle(), a.getDescription(), a.getKind(), a.isRequired(),
                     a.getDeliverableFormat(), a.getDocumentTemplateId(), a.getDueOffsetDays(), a.dueDate(start),
-                    a.getDueDateOverride(), a.getOrigin());
+                    a.getDueDateOverride(), a.getOrigin(), ResourceRef.sorted(a.resourceIds(), refs));
         }
     }
 
@@ -114,12 +116,12 @@ public final class CohortDtos {
     }
 
     public record CohortContentResponse(UUID cohortId, LocalDate startDate, List<CohortStepResponse> items) {
-        public static CohortContentResponse of(TrackingService.CohortContent c) {
+        public static CohortContentResponse of(TrackingService.CohortContent c, Map<UUID, ResourceRef> refs) {
             LocalDate start = c.cohort().getStartDate();
             return new CohortContentResponse(c.cohort().getId(), start, c.steps().stream()
                     .map((CohortStep s) -> new CohortStepResponse(s.getId(), s.getTitle(), s.getDescription(), s.getPosition(),
                             c.activities().stream().filter(a -> a.getCohortStepId().equals(s.getId()))
-                                    .map(a -> CohortActivityResponse.of(a, start)).toList()))
+                                    .map(a -> CohortActivityResponse.of(a, start, refs)).toList()))
                     .toList());
         }
     }
@@ -140,7 +142,8 @@ public final class CohortDtos {
 
     public record ActivityProgress(UUID id, String title, String description, Activity.Kind kind, boolean required,
                                    Activity.DeliverableFormat deliverableFormat, LocalDate dueDate, Progress.ActivityState state,
-                                   Instant completedAt, DeliverableStatus deliverableStatus, int versionCount) {
+                                   Instant completedAt, DeliverableStatus deliverableStatus, int versionCount,
+                                   List<ResourceRef> resources) {
     }
 
     public record StepProgress(UUID id, String title, int required, int done, List<ActivityProgress> activities) {
@@ -160,11 +163,13 @@ public final class CohortDtos {
 
     public record JourneyItem(ProjectInfo project, CohortRef cohort, Ref program, Ref nextProgram, EnrollmentResponse enrollment,
                               List<StepProgress> steps, List<TrackingService.PathItem> path, boolean canEditProject) {
-        public static JourneyItem of(TrackingService.Journey j, Map<UUID, People.Person> names, LocalDate today, boolean canEditProject) {
+        public static JourneyItem of(TrackingService.Journey j, Map<UUID, People.Person> names, LocalDate today, boolean canEditProject,
+                                     Map<UUID, ResourceRef> refs) {
             List<StepProgress> steps = j.view().progress().steps().stream().map(s -> new StepProgress(s.step().getId(), s.step().getTitle(),
                     s.required(), s.done(), s.activities().stream().map(a -> new ActivityProgress(a.activity().getId(),
                     a.activity().getTitle(), a.activity().getDescription(), a.activity().getKind(), a.activity().isRequired(),
-                    a.activity().getDeliverableFormat(), a.dueDate(), a.state(), a.completedAt(), a.deliverable(), a.versionCount()))
+                    a.activity().getDeliverableFormat(), a.dueDate(), a.state(), a.completedAt(), a.deliverable(), a.versionCount(),
+                    ResourceRef.sorted(a.activity().resourceIds(), refs)))
                     .toList())).toList();
             Cohort c = j.cohort();
             return new JourneyItem(ProjectInfo.of(j.project()),
@@ -174,6 +179,13 @@ public final class CohortDtos {
                     j.nextProgram() == null ? null : new Ref(j.nextProgram().getId(), j.nextProgram().getTitle()),
                     EnrollmentResponse.of(j.view(), names), steps, j.path(), canEditProject);
         }
+    }
+
+    /** Ressources jointes aux activités d'un parcours, pour les résoudre en une fois. */
+    public static java.util.Set<UUID> resourceIds(TrackingService.Journey j) {
+        java.util.Set<UUID> ids = new java.util.HashSet<>();
+        j.view().progress().steps().forEach(s -> s.activities().forEach(a -> ids.addAll(a.activity().resourceIds())));
+        return ids;
     }
 
     public record CohortRef(UUID id, String name, LocalDate startDate, LocalDate plannedEndDate, Cohort.Status status,

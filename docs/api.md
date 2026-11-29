@@ -388,13 +388,20 @@ Précisions (étape 9) :
 | Méthode | Chemin | Droits | Rôle |
 |---|---|---|---|
 | POST | `/files` | M | Téléverser (multipart) ; renvoie `id`, nom, type détecté, taille. Le fichier reste privé à son auteur tant qu'il n'est rattaché à rien ; purgé s'il reste orphelin |
-| GET | `/resources` | A, C | Bibliothèque, filtres `q`, `kind`, `archived` ; tri `title`, `createdAt` |
-| POST | `/resources` | A, C | Créer (lien, ou fichier déjà téléversé) |
-| PATCH | `/resources/{id}` | A, C | Titre, description |
+| GET | `/resources` | A, C | Bibliothèque, filtres `q` (titre et description), `kind` (`FILE`, `LINK`), `archived` ; tri `title`, `createdAt` (défaut : les plus récentes) ; `usage` : nombre d'activités (programmes et cohortes) où la ressource sert |
+| POST | `/resources` | A, C | Créer : `fileId` (fichier téléversé par la personne) **ou** `url` (http ou https ; « exemple.sn » devient « https://exemple.sn » ; sinon 422 `INVALID_URL`). Sans titre : le nom du fichier sans extension, ou le site du lien |
+| GET | `/resources/{id}` | A, C | Une ressource |
+| PATCH | `/resources/{id}` | A, C | Titre, description ; pour un lien, son adresse |
 | POST | `/resources/{id}/archive`, `/unarchive` | A, C | Archiver, désarchiver |
 | DELETE | `/resources/{id}` | A, C | Seulement si jamais jointe, sinon 409 `HAS_HISTORY` |
-| GET | `/resources/{id}/file` | A, C ; E (si jointe à une activité de sa cohorte) | Télécharger |
+| GET | `/resources/{id}/file` | A, C ; E (si jointe à une activité de la cohorte d'un de ses projets, commune ou propre au projet ; sinon 404) | Télécharger (pièce jointe, `nosniff`, jamais en cache) |
 | GET | `/logo` | M | Logo de la structure |
+
+Joindre (étape 16) : `resourceIds` dans POST et PATCH d'une activité du programme (absent : inchangées) ; les
+activités renvoient `resources` (titre, type, lien ou nom de fichier, taille, archivée). Au lancement, la
+cohorte reçoit une copie ; `PUT /cohort-activities/{id}/resources` (A, C·c) l'ajuste ensuite sans toucher au
+programme. Une ressource archivée reste jointe là où elle l'était, mais ne se joint plus ailleurs (422
+`RESOURCE_ARCHIVED`). La recherche ⌘K renvoie aussi `resources` (hors archivées).
 
 Un fichier ne se télécharge que **par l'objet qui le contient** (version de livrable, ressource,
 logo), avec les droits de cet objet. Il n'y a pas de route générique de téléchargement.

@@ -122,7 +122,9 @@ public class ProgramService {
         for (Step step : steps.findAllByProgramIdAndDeletedAtIsNullOrderByPosition(source.getId())) {
             Step stepCopy = steps.save(new Step(copy.getId(), step.getTitle(), step.getDescription(), step.getPosition()));
             for (Activity activity : activities.findAllByStepIdAndDeletedAtIsNullOrderByPosition(step.getId())) {
-                activities.save(new Activity(stepCopy.getId(), activity.content(), activity.getPosition()));
+                Activity duplicate = new Activity(stepCopy.getId(), activity.content(), activity.getPosition());
+                duplicate.attachResources(activity.resourceIds(), activity.getOrganizationId());
+                activities.save(duplicate);
             }
         }
         return detail(current, copy);

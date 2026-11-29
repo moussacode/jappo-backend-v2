@@ -1,6 +1,13 @@
 package sn.jappo.program.domain;
 
 import jakarta.persistence.Column;
+import jakarta.persistence.CollectionTable;
+import jakarta.persistence.ElementCollection;
+import jakarta.persistence.Embeddable;
+import jakarta.persistence.FetchType;
+import jakarta.persistence.JoinColumn;
+import org.hibernate.annotations.Fetch;
+import org.hibernate.annotations.FetchMode;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
@@ -10,7 +17,11 @@ import org.hibernate.type.SqlTypes;
 import sn.jappo.shared.domain.TenantEntity;
 
 import java.time.Instant;
+import java.util.Collection;
+import java.util.HashSet;
+import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Collectors;
 
 /**
  * Activité d'une étape (docs/produit.md, § 6.2) : tâche, atelier, ressource ou séance, avec au plus
@@ -63,6 +74,18 @@ public class Activity extends TenantEntity implements Positioned {
     @Column(name = "deleted_at")
     private Instant deletedAt;
 
+    /** Ressource de la bibliothèque jointe (la structure est répétée pour les clés composites). */
+    @Embeddable
+    public record AttachedResource(@Column(name = "resource_id", nullable = false) UUID resourceId,
+                                   @Column(name = "organization_id", nullable = false) UUID organizationId) {
+    }
+
+    /** Chargées avec les activités, en une requête par liste (jamais une par activité). */
+    @ElementCollection(fetch = FetchType.EAGER)
+    @Fetch(FetchMode.SUBSELECT)
+    @CollectionTable(name = "activity_resource", joinColumns = @JoinColumn(name = "activity_id"))
+    private Set<AttachedResource> resources = new HashSet<>();
+
     protected Activity() {
     }
 
@@ -102,4 +125,14 @@ public class Activity extends TenantEntity implements Positioned {
     public Integer getDueOffsetDays() { return dueOffsetDays; }
     public DeliverableFormat getDeliverableFormat() { return deliverableFormat; }
     public UUID getDocumentTemplateId() { return documentTemplateId; }
+    /** Ressources jointes (identifiants), sans ordre particulier. */
+    public Set<UUID> resourceIds() {
+        return resources.stream().map(AttachedResource::resourceId).collect(Collectors.toUnmodifiableSet());
+    }
+
+    /** Remplace les ressources jointes. */
+    public void attachResources(Collection<UUID> resourceIds, UUID organizationId) {
+        resources.clear();
+        resourceIds.forEach(id -> resources.add(new AttachedResource(id, organizationId)));
+    }
 }

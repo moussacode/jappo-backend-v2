@@ -51,6 +51,10 @@ public enum Action {
     FILE_UPLOAD(ADMIN, FACILITATOR, PARTICIPANT),
     /** Modifier la fiche d'un projet et ses porteurs : les porteurs et l'admin (ProjectService). */
     PROJECT_EDIT(ADMIN, PARTICIPANT),
+    /** Gérer la bibliothèque de ressources et joindre des ressources aux activités : l'admin et les coachs. */
+    RESOURCE_MANAGE(ADMIN, FACILITATOR),
+    /** Télécharger le fichier d'une ressource (l'entrepreneur : s'il est joint à ses activités, ResourceService). */
+    RESOURCE_VIEW(ADMIN, FACILITATOR, PARTICIPANT),
     /** Voir les séances (l'admin : toutes ; les autres : les leurs, MeetingService). */
     MEETING_VIEW(ADMIN, FACILITATOR, PARTICIPANT),
     /** Planifier une séance : l'admin ; un coach, dans ses cohortes. */

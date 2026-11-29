@@ -27,7 +27,8 @@ La mise en ligne attend.
 
 6. ✓ **Séances et réunions sur la plateforme** (étape 15) : planifier (Accueil, cohorte, projet,
    activité de type séance), rejoindre en visio (LiveKit, onglet à part), présence, compte rendu.
-7. **Ressources** : bibliothèque, jointe aux activités.
+7. ✓ **Ressources** (étape 16) : bibliothèque de fichiers et de liens, jointe aux activités du
+   programme (copiée au lancement) ou d'une cohorte ; l'entrepreneur voit celles de ses activités.
 8. **Activités propres à une cohorte ou à un seul projet.**
 9. **Mettre à jour une cohorte en cours depuis son programme** : voir les différences et choisir
    ce qu'on applique, sans jamais toucher au travail déjà rendu ou validé.

@@ -50,9 +50,9 @@ public class SearchService {
     }
 
     public record Result(List<Program> programs, List<CohortHit> cohorts, List<ProjectListService.Row> projects,
-                         List<MemberHit> members, List<ActivityHit> activities) {
+                         List<MemberHit> members, List<ActivityHit> activities, List<sn.jappo.resource.domain.Resource> resources) {
         static Result empty() {
-            return new Result(List.of(), List.of(), List.of(), List.of(), List.of());
+            return new Result(List.of(), List.of(), List.of(), List.of(), List.of(), List.of());
         }
     }
 
@@ -63,9 +63,12 @@ public class SearchService {
     private final ProjectListService projects;
     private final MemberRepository members;
     private final UserAccountRepository users;
+    private final sn.jappo.resource.domain.ResourceRepository resourceRepository;
 
     public SearchService(ProgramRepository programs, StepRepository steps, ActivityRepository activities, CohortService cohorts,
-                         ProjectListService projects, MemberRepository members, UserAccountRepository users) {
+                         ProjectListService projects, MemberRepository members, UserAccountRepository users,
+                         sn.jappo.resource.domain.ResourceRepository resourceRepository) {
+        this.resourceRepository = resourceRepository;
         this.programs = programs;
         this.steps = steps;
         this.activities = activities;
@@ -113,7 +116,13 @@ public class SearchService {
                     return new ActivityHit(a, step, active.get(step.getProgramId()));
                 }).toList();
 
-        return new Result(programHits, cohortHits, projectHits, memberHits, activityHits);
+        // Bibliothèque (hors archivées) : titre et description, les plus proches par le titre
+        String like = "%" + query.strip().toLowerCase(Locale.ROOT) + "%";
+        List<sn.jappo.resource.domain.Resource> resourceHits = best(resourceRepository.search(false, null, like,
+                        PageRequest.of(0, Math.min(limit * 4, 100))).getContent().stream(), sn.jappo.resource.domain.Resource::getTitle, q, limit,
+                (a, b) -> 0);
+
+        return new Result(programHits, cohortHits, projectHits, memberHits, activityHits, resourceHits);
     }
 
     /** Par nom ou email ; trouvés par le nom d'abord. */

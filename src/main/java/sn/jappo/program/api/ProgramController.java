@@ -40,8 +40,10 @@ public class ProgramController {
 
     private final ProgramService programs;
     private final ContentService content;
+    private final sn.jappo.resource.app.ResourceService resources;
 
-    public ProgramController(ProgramService programs, ContentService content) {
+    public ProgramController(ProgramService programs, ContentService content, sn.jappo.resource.app.ResourceService resources) {
+        this.resources = resources;
         this.programs = programs;
         this.content = content;
     }
@@ -129,7 +131,9 @@ public class ProgramController {
     @Authorize(Action.PROGRAM_VIEW)
     @GetMapping("/{programId}/content")
     public ContentResponse content(@PathVariable UUID orgId, @PathVariable UUID programId) {
-        return ContentResponse.of(content.content(CurrentMember.require(), programId));
+        var c = content.content(CurrentMember.require(), programId);
+        return ContentResponse.of(c, resources.refs(sn.jappo.program.api.dto.ProgramDtos.resourceIds(
+                c.steps().stream().flatMap(s -> s.activities().stream()).toList())));
     }
 
     @Operation(summary = "Ajouter une étape", description = "Position facultative, sinon en fin.")
@@ -138,6 +142,6 @@ public class ProgramController {
     public ResponseEntity<StepResponse> addStep(@PathVariable UUID orgId, @PathVariable UUID programId,
                                                 @Valid @RequestBody StepRequest body) {
         Step step = content.addStep(CurrentMember.require(), programId, body.title(), body.description(), body.position());
-        return ResponseEntity.status(201).body(StepResponse.of(step, List.of()));
+        return ResponseEntity.status(201).body(StepResponse.of(step, List.of(), java.util.Map.of()));
     }
 }

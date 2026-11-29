@@ -31,8 +31,10 @@ public class JourneyController {
     private final TrackingService tracking;
     private final CohortService cohorts;
     private final People people;
+    private final sn.jappo.resource.app.ResourceService resources;
 
-    public JourneyController(TrackingService tracking, CohortService cohorts, People people) {
+    public JourneyController(TrackingService tracking, CohortService cohorts, People people, sn.jappo.resource.app.ResourceService resources) {
+        this.resources = resources;
         this.tracking = tracking;
         this.cohorts = cohorts;
         this.people = people;
@@ -50,7 +52,10 @@ public class JourneyController {
         });
         Map<UUID, People.Person> names = people.of(ids);
         LocalDate today = cohorts.today();
-        return Map.of("items", items.stream().map(j -> JourneyItem.of(j, names, today, true)).toList());
+        Set<UUID> attached = new HashSet<>();
+        items.forEach(j -> attached.addAll(sn.jappo.cohort.api.dto.CohortDtos.resourceIds(j)));
+        var refs = resources.refs(attached);
+        return Map.of("items", items.stream().map(j -> JourneyItem.of(j, names, today, true, refs)).toList());
     }
 
     @Operation(summary = "Une participation", description = "Projet, porteurs, chemin, progression par étape. Admin, coach de la cohorte, porteur.")
@@ -70,7 +75,8 @@ public class JourneyController {
     private JourneyItem item(TrackingService.Journey j) {
         Set<UUID> ids = new HashSet<>(j.project().holderIds());
         ids.addAll(j.cohort().facilitatorIds());
-        return JourneyItem.of(j, people.of(ids), cohorts.today(), sn.jappo.cohort.app.ProjectService.canEdit(CurrentMember.require(), j.project()));
+        return JourneyItem.of(j, people.of(ids), cohorts.today(), sn.jappo.cohort.app.ProjectService.canEdit(CurrentMember.require(), j.project()),
+                resources.refs(sn.jappo.cohort.api.dto.CohortDtos.resourceIds(j)));
     }
 
     @Operation(summary = "Marquer une activité faite", description = "Activité sans livrable : porteur, coach de la cohorte ou admin.")

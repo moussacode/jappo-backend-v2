@@ -17,6 +17,8 @@ import sn.jappo.program.api.dto.ProgramDtos.MoveRequest;
 import sn.jappo.program.api.dto.ProgramDtos.StepRequest;
 import sn.jappo.program.api.dto.ProgramDtos.StepResponse;
 import sn.jappo.program.app.ContentService;
+import sn.jappo.program.domain.Activity;
+import sn.jappo.resource.app.ResourceService;
 import sn.jappo.shared.security.Action;
 import sn.jappo.shared.security.Authorize;
 import sn.jappo.shared.security.CurrentMember;
@@ -30,9 +32,24 @@ import java.util.UUID;
 public class ContentController {
 
     private final ContentService content;
+    private final ResourceService resources;
 
-    public ContentController(ContentService content) {
+    public ContentController(ContentService content, ResourceService resources) {
         this.content = content;
+        this.resources = resources;
+    }
+
+    private ActivityResponse activity(Activity a) {
+        return ActivityResponse.of(a, resources.refs(a.resourceIds()));
+    }
+
+    private StepResponse step(ContentService.StepContent c) {
+        return StepResponse.of(c, resources.refs(sn.jappo.program.api.dto.ProgramDtos.resourceIds(c.activities())));
+    }
+
+    private ContentResponse content(ContentService.ProgramContent c) {
+        return ContentResponse.of(c, resources.refs(sn.jappo.program.api.dto.ProgramDtos.resourceIds(
+                c.steps().stream().flatMap(s -> s.activities().stream()).toList())));
     }
 
     // ------------------------------------------------------------------ étapes
@@ -41,21 +58,21 @@ public class ContentController {
     @Authorize(Action.CONTENT_EDIT)
     @PatchMapping("/steps/{stepId}")
     public StepResponse updateStep(@PathVariable UUID orgId, @PathVariable UUID stepId, @Valid @RequestBody StepRequest body) {
-        return StepResponse.of(content.updateStep(CurrentMember.require(), stepId, body.title(), body.description()), List.of());
+        return StepResponse.of(content.updateStep(CurrentMember.require(), stepId, body.title(), body.description()), List.of(), java.util.Map.of());
     }
 
     @Operation(summary = "Déplacer une étape", description = "{ position } ; renvoie le contenu réordonné.")
     @Authorize(Action.CONTENT_EDIT)
     @PostMapping("/steps/{stepId}/move")
     public ContentResponse moveStep(@PathVariable UUID orgId, @PathVariable UUID stepId, @Valid @RequestBody MoveRequest body) {
-        return ContentResponse.of(content.moveStep(CurrentMember.require(), stepId, body.position()));
+        return content(content.moveStep(CurrentMember.require(), stepId, body.position()));
     }
 
     @Operation(summary = "Dupliquer une étape", description = "Avec ses activités, juste après.")
     @Authorize(Action.CONTENT_EDIT)
     @PostMapping("/steps/{stepId}/duplicate")
     public ResponseEntity<StepResponse> duplicateStep(@PathVariable UUID orgId, @PathVariable UUID stepId) {
-        return ResponseEntity.status(201).body(StepResponse.of(content.duplicateStep(CurrentMember.require(), stepId)));
+        return ResponseEntity.status(201).body(step(content.duplicateStep(CurrentMember.require(), stepId)));
     }
 
     @Operation(summary = "Supprimer une étape", description = "Corbeille, avec ses activités ; annulable (restore).")
@@ -70,7 +87,7 @@ public class ContentController {
     @Authorize(Action.CONTENT_EDIT)
     @PostMapping("/steps/{stepId}/restore")
     public StepResponse restoreStep(@PathVariable UUID orgId, @PathVariable UUID stepId) {
-        return StepResponse.of(content.restoreStep(CurrentMember.require(), stepId));
+        return step(content.restoreStep(CurrentMember.require(), stepId));
     }
 
     @Operation(summary = "Ajouter une activité", description = "Position facultative, sinon en fin d'étape.")
@@ -78,8 +95,8 @@ public class ContentController {
     @PostMapping("/steps/{stepId}/activities")
     public ResponseEntity<ActivityResponse> addActivity(@PathVariable UUID orgId, @PathVariable UUID stepId,
                                                         @Valid @RequestBody ActivityRequest body) {
-        return ResponseEntity.status(201).body(ActivityResponse.of(
-                content.addActivity(CurrentMember.require(), stepId, body.content(), body.position())));
+        return ResponseEntity.status(201).body(activity(
+                content.addActivity(CurrentMember.require(), stepId, body.content(), body.position(), body.resourceIds())));
     }
 
     // ------------------------------------------------------------------ activités
@@ -89,7 +106,7 @@ public class ContentController {
     @PatchMapping("/activities/{activityId}")
     public ActivityResponse updateActivity(@PathVariable UUID orgId, @PathVariable UUID activityId,
                                            @Valid @RequestBody ActivityRequest body) {
-        return ActivityResponse.of(content.updateActivity(CurrentMember.require(), activityId, body.content()));
+        return activity(content.updateActivity(CurrentMember.require(), activityId, body.content(), body.resourceIds()));
     }
 
     @Operation(summary = "Déplacer une activité", description = "{ stepId, position } : réordonner ou changer d'étape ; renvoie le contenu.")
@@ -97,14 +114,14 @@ public class ContentController {
     @PostMapping("/activities/{activityId}/move")
     public ContentResponse moveActivity(@PathVariable UUID orgId, @PathVariable UUID activityId,
                                         @Valid @RequestBody MoveRequest body) {
-        return ContentResponse.of(content.moveActivity(CurrentMember.require(), activityId, body.stepId(), body.position()));
+        return content(content.moveActivity(CurrentMember.require(), activityId, body.stepId(), body.position()));
     }
 
     @Operation(summary = "Dupliquer une activité", description = "Copie juste après.")
     @Authorize(Action.CONTENT_EDIT)
     @PostMapping("/activities/{activityId}/duplicate")
     public ResponseEntity<ActivityResponse> duplicateActivity(@PathVariable UUID orgId, @PathVariable UUID activityId) {
-        return ResponseEntity.status(201).body(ActivityResponse.of(content.duplicateActivity(CurrentMember.require(), activityId)));
+        return ResponseEntity.status(201).body(activity(content.duplicateActivity(CurrentMember.require(), activityId)));
     }
 
     @Operation(summary = "Supprimer une activité", description = "Corbeille ; annulable (restore).")
@@ -119,6 +136,6 @@ public class ContentController {
     @Authorize(Action.CONTENT_EDIT)
     @PostMapping("/activities/{activityId}/restore")
     public ActivityResponse restoreActivity(@PathVariable UUID orgId, @PathVariable UUID activityId) {
-        return ActivityResponse.of(content.restoreActivity(CurrentMember.require(), activityId));
+        return activity(content.restoreActivity(CurrentMember.require(), activityId));
     }
 }

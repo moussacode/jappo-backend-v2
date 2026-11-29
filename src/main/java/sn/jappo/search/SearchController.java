@@ -48,8 +48,11 @@ public class SearchController {
                                  String programTitle) {
     }
 
+    public record ResourceResult(UUID id, String title, sn.jappo.resource.domain.Resource.Kind kind, String url) {
+    }
+
     public record SearchResponse(List<ProgramResult> programs, List<CohortResult> cohorts, List<ProjectResult> projects,
-                                 List<MemberResult> members, List<ActivityResult> activities) {
+                                 List<MemberResult> members, List<ActivityResult> activities, List<ResourceResult> resources) {
     }
 
     private final SearchService service;
@@ -82,7 +85,8 @@ public class SearchController {
                 r.members().stream().map(m -> new MemberResult(m.member().getId(), m.user().getFirstName(), m.user().getLastName(),
                         m.user().getEmail(), m.member().getRole())).toList(),
                 r.activities().stream().map(a -> new ActivityResult(a.activity().getId(), a.activity().getTitle(), a.activity().getKind(),
-                        a.step().getId(), a.step().getTitle(), a.program().getId(), a.program().getTitle())).toList());
+                        a.step().getId(), a.step().getTitle(), a.program().getId(), a.program().getTitle())).toList(),
+                r.resources().stream().map(x -> new ResourceResult(x.getId(), x.getTitle(), x.getKind(), x.getUrl())).toList());
     }
 
     private static ProjectResult project(ProjectListService.Row r) {

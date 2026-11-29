@@ -38,16 +38,19 @@ public class ContentService {
     private final ProgramPolicy policy;
     private final Ordering ordering;
     private final DocumentTemplateService templates;
+    private final sn.jappo.resource.app.ResourceService resourceService;
     private final Clock clock;
 
     public ContentService(ProgramService programs, StepRepository steps, ActivityRepository activities, ProgramPolicy policy,
-                          Ordering ordering, DocumentTemplateService templates, Clock clock) {
+                          Ordering ordering, DocumentTemplateService templates,
+                          sn.jappo.resource.app.ResourceService resourceService, Clock clock) {
         this.programs = programs;
         this.steps = steps;
         this.activities = activities;
         this.policy = policy;
         this.ordering = ordering;
         this.templates = templates;
+        this.resourceService = resourceService;
         this.clock = clock;
     }
 
@@ -101,7 +104,9 @@ public class ContentService {
         ordering.renumber(list);
         List<Activity> copies = new ArrayList<>();
         for (Activity activity : liveActivities(source.getId())) {
-            copies.add(activities.save(new Activity(copy.getId(), activity.content(), activity.getPosition())));
+            Activity duplicate = new Activity(copy.getId(), activity.content(), activity.getPosition());
+            duplicate.attachResources(activity.resourceIds(), activity.getOrganizationId());
+            copies.add(activities.save(duplicate));
         }
         return new StepContent(copy, copies);
     }
@@ -134,12 +139,17 @@ public class ContentService {
     // ------------------------------------------------------------------ activités
 
     @Transactional
-    public Activity addActivity(CurrentMember current, UUID stepId, Activity.Content content, Integer position) {
+    public Activity addActivity(CurrentMember current, UUID stepId, Activity.Content content, Integer position, List<UUID> resourceIds) {
         Step step = liveStep(stepId);
         editable(current, step.getProgramId());
         checkContent(content);
         List<Activity> list = new ArrayList<>(liveActivities(step.getId()));
-        Activity activity = activities.save(new Activity(step.getId(), normalize(content), Ordering.INCOMING));
+        Activity draft = new Activity(step.getId(), normalize(content), Ordering.INCOMING);
+        if (resourceIds != null) {
+            resourceService.checkAttachable(resourceIds, java.util.Set.of());
+            draft.attachResources(resourceIds, current.organizationId());
+        }
+        Activity activity = activities.save(draft);
         activities.flush();
         list.add(Ordering.clamp(position, list.size()), activity);
         ordering.renumber(list);
@@ -147,11 +157,17 @@ public class ContentService {
     }
 
     @Transactional
-    public Activity updateActivity(CurrentMember current, UUID activityId, Activity.Content content) {
+    public Activity updateActivity(CurrentMember current, UUID activityId, Activity.Content content, List<UUID> resourceIds) {
         Activity activity = liveActivity(activityId);
         editable(current, liveStep(activity.getStepId()).getProgramId());
         checkContent(content);
         activity.apply(normalize(content));
+        // Ressources jointes : les cohortes déjà lancées gardent leur copie (docs/modele-donnees.md, § 3)
+        if (resourceIds != null) {
+            resourceService.checkAttachable(resourceIds, activity.resourceIds());
+            activity.attachResources(resourceIds, current.organizationId());
+            activities.flush();
+        }
         return activity;
     }
 
@@ -183,7 +199,9 @@ public class ContentService {
         Activity source = liveActivity(activityId);
         editable(current, liveStep(source.getStepId()).getProgramId());
         List<Activity> list = new ArrayList<>(liveActivities(source.getStepId()));
-        Activity copy = activities.save(new Activity(source.getStepId(), source.content(), Ordering.INCOMING));
+        Activity draft = new Activity(source.getStepId(), source.content(), Ordering.INCOMING);
+        draft.attachResources(source.resourceIds(), source.getOrganizationId());
+        Activity copy = activities.save(draft);
         activities.flush();
         list.add(list.indexOf(source) + 1, copy);
         ordering.renumber(list);

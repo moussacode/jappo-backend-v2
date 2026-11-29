@@ -49,8 +49,10 @@ public class CohortController {
     private final CohortService cohorts;
     private final TrackingService tracking;
     private final People people;
+    private final sn.jappo.resource.app.ResourceService resources;
 
-    public CohortController(CohortService cohorts, TrackingService tracking, People people) {
+    public CohortController(CohortService cohorts, TrackingService tracking, People people, sn.jappo.resource.app.ResourceService resources) {
+        this.resources = resources;
         this.cohorts = cohorts;
         this.tracking = tracking;
         this.people = people;
@@ -114,7 +116,10 @@ public class CohortController {
     @Authorize(Action.PROGRESS_TRACK)
     @GetMapping("/cohorts/{cohortId}/content")
     public CohortContentResponse content(@PathVariable UUID orgId, @PathVariable UUID cohortId) {
-        return CohortContentResponse.of(tracking.content(CurrentMember.require(), cohortId));
+        var c = tracking.content(CurrentMember.require(), cohortId);
+        java.util.Set<UUID> attached = new HashSet<>();
+        c.activities().forEach(a -> attached.addAll(a.resourceIds()));
+        return CohortContentResponse.of(c, resources.refs(attached));
     }
 
     @Operation(summary = "Projets de la cohorte", description = "Progression, étape en cours, retards.")
@@ -133,7 +138,22 @@ public class CohortController {
     @PatchMapping("/cohort-activities/{activityId}")
     public CohortActivityResponse dueDate(@PathVariable UUID orgId, @PathVariable UUID activityId, @Valid @RequestBody DueDateRequest body) {
         var activity = cohorts.overrideDueDate(CurrentMember.require(), activityId, body.dueDateOverride());
-        return CohortActivityResponse.of(activity, cohorts.get(CurrentMember.require(), activity.getCohortId()).getStartDate());
+        return CohortActivityResponse.of(activity, cohorts.get(CurrentMember.require(), activity.getCohortId()).getStartDate(),
+                resources.refs(activity.resourceIds()));
+    }
+
+    public record ResourcesRequest(@jakarta.validation.constraints.NotNull @jakarta.validation.constraints.Size(max = 50) List<UUID> resourceIds) {
+    }
+
+    @Operation(summary = "Ressources d'une activité de la cohorte", description = "Remplace les ressources jointes. Admin, coachs de "
+            + "la cohorte. La copie faite au lancement est propre à la cohorte : le programme n'est pas touché.")
+    @Authorize(Action.RESOURCE_MANAGE)
+    @PutMapping("/cohort-activities/{activityId}/resources")
+    public CohortActivityResponse resources(@PathVariable UUID orgId, @PathVariable UUID activityId, @Valid @RequestBody ResourcesRequest body) {
+        var current = CurrentMember.require();
+        var activity = cohorts.attachResources(current, activityId, body.resourceIds());
+        return CohortActivityResponse.of(activity, cohorts.get(current, activity.getCohortId()).getStartDate(),
+                resources.refs(activity.resourceIds()));
     }
 
     @Operation(summary = "Tableau de bord du programme", description = "Cohortes, répartition des projets par étape, alertes ; filtre cohortId.")

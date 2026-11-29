@@ -1,6 +1,13 @@
 package sn.jappo.cohort.domain;
 
 import jakarta.persistence.Column;
+import jakarta.persistence.CollectionTable;
+import jakarta.persistence.ElementCollection;
+import jakarta.persistence.Embeddable;
+import jakarta.persistence.FetchType;
+import jakarta.persistence.JoinColumn;
+import org.hibernate.annotations.Fetch;
+import org.hibernate.annotations.FetchMode;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
@@ -12,7 +19,11 @@ import sn.jappo.shared.domain.TenantEntity;
 
 import java.time.Instant;
 import java.time.LocalDate;
+import java.util.Collection;
+import java.util.HashSet;
+import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Collectors;
 
 /**
  * Activité du contenu d'une cohorte : copiée du programme (PROGRAM), propre à la cohorte (COHORT),
@@ -78,6 +89,18 @@ public class CohortActivity extends TenantEntity {
     @Column(name = "deleted_at")
     private Instant deletedAt;
 
+    /** Ressource de la bibliothèque jointe (la structure est répétée pour les clés composites). */
+    @Embeddable
+    public record AttachedResource(@Column(name = "resource_id", nullable = false) UUID resourceId,
+                                   @Column(name = "organization_id", nullable = false) UUID organizationId) {
+    }
+
+    /** Chargées avec les activités, en une requête par liste (jamais une par activité). */
+    @ElementCollection(fetch = FetchType.EAGER)
+    @Fetch(FetchMode.SUBSELECT)
+    @CollectionTable(name = "cohort_activity_resource", joinColumns = @JoinColumn(name = "cohort_activity_id"))
+    private Set<AttachedResource> resources = new HashSet<>();
+
     protected CohortActivity() {
     }
 
@@ -96,6 +119,7 @@ public class CohortActivity extends TenantEntity {
         a.deliverableFormat = source.getDeliverableFormat();
         a.documentTemplateId = source.getDocumentTemplateId();
         a.position = source.getPosition();
+        a.attachResources(source.resourceIds(), source.getOrganizationId());
         return a;
     }
 
@@ -129,4 +153,14 @@ public class CohortActivity extends TenantEntity {
     public UUID getDocumentTemplateId() { return documentTemplateId; }
     public int getPosition() { return position; }
     public Instant getDetachedAt() { return detachedAt; }
+    /** Ressources jointes (identifiants), sans ordre particulier. */
+    public Set<UUID> resourceIds() {
+        return resources.stream().map(AttachedResource::resourceId).collect(Collectors.toUnmodifiableSet());
+    }
+
+    /** Remplace les ressources jointes. */
+    public void attachResources(Collection<UUID> resourceIds, UUID organizationId) {
+        resources.clear();
+        resourceIds.forEach(id -> resources.add(new AttachedResource(id, organizationId)));
+    }
 }

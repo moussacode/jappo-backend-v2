@@ -65,12 +65,15 @@ public class CohortService implements CohortEnrollmentPort, CohortUsage {
     private final MemberRepository members;
     private final OrganizationRepository organizations;
     private final CohortPolicy policy;
+    private final sn.jappo.resource.app.ResourceService resourceService;
     private final Clock clock;
 
     public CohortService(CohortRepository cohorts, CohortStepRepository cohortSteps, CohortActivityRepository cohortActivities,
                          ProjectRepository projects, EnrollmentRepository enrollments, ProgramRepository programs,
                          StepRepository steps, ActivityRepository activities, MemberRepository members,
-                         OrganizationRepository organizations, CohortPolicy policy, Clock clock) {
+                         OrganizationRepository organizations, CohortPolicy policy,
+                         sn.jappo.resource.app.ResourceService resourceService, Clock clock) {
+        this.resourceService = resourceService;
         this.cohorts = cohorts;
         this.cohortSteps = cohortSteps;
         this.cohortActivities = cohortActivities;
@@ -178,6 +181,18 @@ public class CohortService implements CohortEnrollmentPort, CohortUsage {
         Cohort cohort = get(current, activity.getCohortId());
         if (cohort.isClosed()) throw ApiException.conflict("INVALID_TRANSITION", "Cette cohorte est close.");
         activity.overrideDueDate(date);
+        return activity;
+    }
+
+    /** Ressources jointes à une activité de la cohorte (copie propre à la cohorte). Admin et coachs de la cohorte. */
+    @Transactional
+    public CohortActivity attachResources(CurrentMember current, UUID cohortActivityId, List<UUID> resourceIds) {
+        CohortActivity activity = cohortActivities.findById(cohortActivityId).filter(CohortActivity::isLive).orElseThrow(ApiException::notFound);
+        Cohort cohort = get(current, activity.getCohortId());
+        if (cohort.isClosed()) throw ApiException.conflict("INVALID_TRANSITION", "Cette cohorte est close.");
+        resourceService.checkAttachable(resourceIds, activity.resourceIds());
+        activity.attachResources(resourceIds, current.organizationId());
+        cohortActivities.flush();
         return activity;
     }
 
