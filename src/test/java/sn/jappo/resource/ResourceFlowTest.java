@@ -116,6 +116,50 @@ class ResourceFlowTest extends IntegrationTest {
         get(admin, "/resources/" + unused, 404);
     }
 
+    @Test
+    void ressources_de_l_entrepreneur_recues_et_personnelles() throws Exception {
+        JsonNode guide = post(coach, "/resources", "{\"title\":\"Guide du BMC\",\"url\":\"https://strategyzer.com\"}", 201);
+        patch(admin, "/activities/" + activity, "{\"title\":\"BMC\",\"kind\":\"TASK\",\"resourceIds\":[\"%s\"]}".formatted(id(guide)), 200);
+        String cohort = id(post(admin, "/programs/" + program + "/cohorts", """
+                {"name":"Cohorte A","startDate":"%s","plannedEndDate":"%s","facilitatorIds":["%s"]}
+                """.formatted(today(), today().plusDays(60), coach.memberId()), 201));
+        Account fatou = joinCohort(cohort, "AgriFresh");
+        Account awa = joinCohort(cohort, "Kaay");
+
+        // Reçues : avec l'étape et l'activité qui les portent
+        JsonNode mine = get(fatou, "/my-resources", 200);
+        assertThat(mine.get("projects").get(0).get("name").asString()).isEqualTo("AgriFresh");
+        JsonNode received = mine.get("received").get(0);
+        assertThat(received.get("resource").get("title").asString()).isEqualTo("Guide du BMC");
+        assertThat(received.get("stepTitle").asString()).isEqualTo("Idée");
+        assertThat(received.get("activityTitle").asString()).isEqualTo("BMC");
+
+        // Les siennes : privées, puis partagées avec son projet
+        String fileId = upload(fatou, "interviews.pdf").get("id").asString();
+        JsonNode note = post(fatou, "/my-resources", "{\"fileId\":\"%s\"}".formatted(fileId), 201);
+        assertThat(note.get("mine").asBoolean()).isTrue();
+        assertThat(note.get("sharedWith").isNull()).isTrue();
+        String noteId = note.get("resource").get("id").asString();
+        String projectId = mine.get("projects").get(0).get("id").asString();
+        JsonNode shared = patch(fatou, "/my-resources/" + noteId,
+                "{\"title\":\"Entretiens\",\"projectId\":\"%s\"}".formatted(projectId), 200);
+        assertThat(shared.get("sharedWith").get("name").asString()).isEqualTo("AgriFresh");
+        perform(getRequest(org(fatou, "/resources/" + noteId + "/file")), fatou.accessToken(), null, 200);
+
+        // Personne d'autre : ni Awa (autre projet), ni la bibliothèque de l'équipe, ni une activité
+        String awaProject = get(awa, "/my-resources", 200).get("projects").get(0).get("id").asString();
+        patch(fatou, "/my-resources/" + noteId, "{\"title\":\"x\",\"projectId\":\"%s\"}".formatted(awaProject), 422);
+        assertThat(get(awa, "/my-resources", 200).get("personal")).isEmpty();
+        get(awa, "/resources/" + noteId + "/file", 404);
+        patch(awa, "/my-resources/" + noteId, "{\"title\":\"x\"}", 404);
+        assertThat(titles(get(admin, "/resources", 200))).doesNotContain("Entretiens");
+        get(admin, "/resources/" + noteId, 404);
+        patch(admin, "/activities/" + activity, "{\"title\":\"BMC\",\"kind\":\"TASK\",\"resourceIds\":[\"%s\"]}".formatted(noteId), 422);
+
+        delete(fatou, "/my-resources/" + noteId, 204);
+        assertThat(get(fatou, "/my-resources", 200).get("personal")).isEmpty();
+    }
+
     private static List<String> titles(JsonNode node) {
         JsonNode list = node.has("items") ? node.get("items") : node;
         List<String> values = new ArrayList<>();

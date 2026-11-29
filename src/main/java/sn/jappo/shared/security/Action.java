@@ -55,6 +55,8 @@ public enum Action {
     RESOURCE_MANAGE(ADMIN, FACILITATOR),
     /** Télécharger le fichier d'une ressource (l'entrepreneur : s'il est joint à ses activités, ResourceService). */
     RESOURCE_VIEW(ADMIN, FACILITATOR, PARTICIPANT),
+    /** Ses propres ressources (page Ressources) : chacun les siennes, et celles partagées avec ses projets. */
+    PERSONAL_RESOURCES(ADMIN, FACILITATOR, PARTICIPANT),
     /** Voir les séances (l'admin : toutes ; les autres : les leurs, MeetingService). */
     MEETING_VIEW(ADMIN, FACILITATOR, PARTICIPANT),
     /** Planifier une séance : l'admin ; un coach, dans ses cohortes. */

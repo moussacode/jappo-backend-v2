@@ -395,7 +395,12 @@ Précisions (étape 9) :
 | POST | `/resources/{id}/archive`, `/unarchive` | A, C | Archiver, désarchiver |
 | DELETE | `/resources/{id}` | A, C | Seulement si jamais jointe, sinon 409 `HAS_HISTORY` |
 | GET | `/resources/{id}/file` | A, C ; E (si jointe à une activité de la cohorte d'un de ses projets, commune ou propre au projet ; sinon 404) | Télécharger (pièce jointe, `nosniff`, jamais en cache) |
+| GET | `/my-resources` | M | **Page Ressources** (étape 18) : `received` (ressources jointes aux activités de ses projets, participation la plus récente, avec étape et activité), `personal` (les siennes, et celles que des co-porteurs partagent avec ses projets), `projects` |
+| POST | `/my-resources` | M | Ajouter à soi un lien ou un fichier téléversé ; `projectId` : partager avec les porteurs d'un projet que l'on porte (sinon 422 `NOT_A_HOLDER`) |
+| PATCH, DELETE | `/my-resources/{id}` | auteur | Modifier (état complet, `projectId` nul : privée) ou supprimer |
 | GET | `/logo` | M | Logo de la structure |
+
+Une ressource personnelle (`owner_member_id`) n'est jamais dans la bibliothèque de l'équipe ni jointe à une activité ; son fichier se télécharge par son auteur, ou par les porteurs du projet avec lequel il la partage.
 
 Joindre (étape 16) : `resourceIds` dans POST et PATCH d'une activité du programme (absent : inchangées) ; les
 activités renvoient `resources` (titre, type, lien ou nom de fichier, taille, archivée). Au lancement, la

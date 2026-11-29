@@ -39,6 +39,14 @@ public class Resource extends TenantEntity {
     @Column(name = "archived_at")
     private Instant archivedAt;
 
+    /** Ressource personnelle d'un membre (nulle : bibliothèque de la structure). */
+    @Column(name = "owner_member_id", updatable = false)
+    private UUID ownerMemberId;
+
+    /** Ressource personnelle partagée avec les porteurs de ce projet (nulle : privée). */
+    @Column(name = "project_id")
+    private UUID projectId;
+
     protected Resource() {
     }
 
@@ -57,6 +65,21 @@ public class Resource extends TenantEntity {
         r.describe(title, description);
         return r;
     }
+
+    /** Ressource personnelle : visible de son auteur seulement, jusqu'à ce qu'il la partage. */
+    public Resource ownedBy(UUID memberId) {
+        this.ownerMemberId = memberId;
+        return this;
+    }
+
+    /** Partager avec les porteurs d'un projet, ou garder pour soi (null). */
+    public void shareWith(UUID projectId) {
+        this.projectId = projectId;
+    }
+
+    public boolean isPersonal() { return ownerMemberId != null; }
+    public UUID getOwnerMemberId() { return ownerMemberId; }
+    public UUID getProjectId() { return projectId; }
 
     public void describe(String title, String description) {
         this.title = title;

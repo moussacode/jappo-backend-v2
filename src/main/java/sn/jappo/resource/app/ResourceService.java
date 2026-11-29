@@ -41,9 +41,12 @@ public class ResourceService {
     private final ResourceRepository resources;
     private final StoredFile.Repository files;
     private final FileService fileService;
+    private final sn.jappo.cohort.domain.CohortRepositories.ProjectRepository projects;
     private final Clock clock;
 
-    public ResourceService(ResourceRepository resources, StoredFile.Repository files, FileService fileService, Clock clock) {
+    public ResourceService(ResourceRepository resources, StoredFile.Repository files, FileService fileService,
+                           sn.jappo.cohort.domain.CohortRepositories.ProjectRepository projects, Clock clock) {
+        this.projects = projects;
         this.resources = resources;
         this.files = files;
         this.fileService = fileService;
@@ -67,6 +70,13 @@ public class ResourceService {
     /** Un fichier déjà téléversé par la personne, ou un lien (http ou https). */
     @Transactional
     public View create(CurrentMember current, String title, String description, UUID fileId, String url) {
+        Resource resource = build(current, title, description, fileId, url);
+        resources.saveAndFlush(resource);
+        return get(resource.getId());
+    }
+
+    /** Nouvelle ressource (non enregistrée) : un fichier téléversé par la personne, ou un lien. */
+    Resource build(CurrentMember current, String title, String description, UUID fileId, String url) {
         if ((fileId == null) == (url == null || url.isBlank())) {
             throw ApiException.invalid("url", "FILE_OR_LINK", "Choisissez un fichier ou indiquez un lien.");
         }
@@ -78,8 +88,7 @@ public class ResourceService {
             String link = checkUrl(url);
             resource = Resource.link(titleOr(title, URI.create(link).getHost()), blankToNull(description), link);
         }
-        resources.saveAndFlush(resource);
-        return get(resource.getId());
+        return resource;
     }
 
     @Transactional
@@ -114,8 +123,15 @@ public class ResourceService {
     /** Fichier d'une ressource : l'équipe toujours ; un entrepreneur, s'il est joint à une de ses activités. */
     @Transactional(readOnly = true)
     public FileService.Download download(CurrentMember current, UUID id) {
-        Resource resource = live(id);
-        if (current.is(MemberRole.PARTICIPANT) && !resources.visibleToHolder(id, current.memberId())) throw ApiException.notFound();
+        Resource resource = resources.findById(id).orElseThrow(ApiException::notFound);
+        if (resource.isPersonal()) {
+            // Ressource personnelle : son auteur, ou les porteurs du projet avec lequel il la partage
+            boolean shared = resource.getProjectId() != null
+                    && projects.findById(resource.getProjectId()).map(p -> p.isHeldBy(current.memberId())).orElse(false);
+            if (!resource.getOwnerMemberId().equals(current.memberId()) && !shared) throw ApiException.notFound();
+        } else if (current.is(MemberRole.PARTICIPANT) && !resources.visibleToHolder(id, current.memberId())) {
+            throw ApiException.notFound();
+        }
         if (resource.getKind() != Resource.Kind.FILE) throw ApiException.notFound();
         return fileService.open(fileService.get(resource.getFileId()));
     }
@@ -127,7 +143,7 @@ public class ResourceService {
         Map<UUID, Resource> found = resources.findAllById(ids).stream().collect(Collectors.toMap(Resource::getId, Function.identity()));
         for (UUID id : ids) {
             Resource r = found.get(id);
-            if (r == null) throw ApiException.invalid("resourceIds", "UNKNOWN_RESOURCE", "Une des ressources est introuvable.");
+            if (r == null || r.isPersonal()) throw ApiException.invalid("resourceIds", "UNKNOWN_RESOURCE", "Une des ressources est introuvable.");
             if (r.isArchived() && !alreadyAttached.contains(id)) {
                 throw ApiException.invalid("resourceIds", "RESOURCE_ARCHIVED", "« " + r.getTitle() + " » est archivée : désarchivez-la pour la joindre.");
             }
@@ -160,8 +176,9 @@ public class ResourceService {
                 .toList();
     }
 
+    /** Une ressource de la bibliothèque (jamais une ressource personnelle). */
     private Resource live(UUID id) {
-        return resources.findById(id).orElseThrow(ApiException::notFound);
+        return resources.findById(id).filter(r -> !r.isPersonal()).orElseThrow(ApiException::notFound);
     }
 
     /** Lien absolu en http ou https seulement (jamais javascript:, data:…). */
@@ -180,18 +197,18 @@ public class ResourceService {
         }
     }
 
-    private static String titleOr(String title, String fallback) {
+    static String titleOr(String title, String fallback) {
         String t = title == null || title.isBlank() ? fallback : title.strip();
         if (t == null || t.isBlank()) throw ApiException.invalid("title", "REQUIRED", "Donnez un titre à la ressource.");
         return t.length() > 200 ? t.substring(0, 200).strip() : t;
     }
 
-    private static String withoutExtension(String name) {
+    static String withoutExtension(String name) {
         int dot = name.lastIndexOf('.');
         return dot > 0 ? name.substring(0, dot) : name;
     }
 
-    private static String blankToNull(String text) {
+    static String blankToNull(String text) {
         return text == null || text.isBlank() ? null : text.strip();
     }
 }
