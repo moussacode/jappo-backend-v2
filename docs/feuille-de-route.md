@@ -29,13 +29,22 @@ La mise en ligne attend.
    activité de type séance), rejoindre en visio (LiveKit, onglet à part), présence, compte rendu.
 7. ✓ **Ressources** (étape 16) : bibliothèque de fichiers et de liens, jointe aux activités du
    programme (copiée au lancement) ou d'une cohorte ; l'entrepreneur voit celles de ses activités.
-8. **Activités propres à une cohorte ou à un seul projet.**
-9. **Mettre à jour une cohorte en cours depuis son programme** : voir les différences et choisir
+8. **Activités propres à une cohorte ou à un seul projet** (étape 23).
+9. **Mettre à jour une cohorte en cours depuis son programme** (étape 24) : voir les différences et choisir
    ce qu'on applique, sans jamais toucher au travail déjà rendu ou validé.
-10. **Réglages de la structure** : seuil de blocage, délai de retour.
-11. **Exports et rapports pour les bailleurs** (CSV, Excel) : priorité haute dans cette phase.
-12. **Finitions des livrables** : aperçu des PDF et des images, purge des fichiers jamais joints,
+10. **Réglages de la structure** (étape 25) : seuil de blocage, délai de retour.
+11. ✓ **Exports et rapports pour les bailleurs** (étape 22) : onglet Rapport du programme, pour tout
+    le programme ou une cohorte (chiffres clés, issues, projets, séances tenues et présence, étapes),
+    export Excel (Synthèse, Projets, Séances, Étapes) et CSV.
+12. **Finitions des livrables** (étape 26) : aperçu des PDF et des images, purge des fichiers jamais joints,
     protection contre le double envoi.
+
+Fait aussi pendant la phase 2, à la demande : Mon parcours en carte (17), ressources de
+l'entrepreneur (18), messagerie à la Slack (19), séances ouvertes à toute la cohorte avec discussion
+dans la salle (20), séances comme Google Meet : démarrer maintenant, lien de séance, personnes
+extérieures, terminer pour tous (20b).
+
+Ensuite : Messages avec l'UX de Slack (21), accueil de l'entrepreneur, stabilisation.
 
 Reporté sans échéance : l'ordre des onglets de cohortes partagé par toute l'équipe.
 

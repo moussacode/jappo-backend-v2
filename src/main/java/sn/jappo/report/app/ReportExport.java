@@ -78,10 +78,10 @@ public final class ReportExport {
         rows.add(List.of(new Xlsx.Bold("Projets")));
         rows.add(row("Projets suivis", s.projects()));
         rows.add(row("En cours", s.inProgress()));
-        rows.add(row("Parcours terminé", s.completed()));
-        rows.add(row("Promus au programme suivant", s.promoted()));
-        rows.add(row("En pause", s.onHold()));
-        rows.add(row("Arrêtés", s.dropped()));
+        rows.add(row("Terminés", s.completed()));
+        rows.add(row("Terminés et promus au programme suivant", s.promoted()));
+        rows.add(row("À revoir", s.onHold()));
+        rows.add(row("Abandonnés", s.dropped()));
         rows.add(row("Avancement moyen des projets en cours", s.averageProgress() == null ? null : new Percent(s.averageProgress())));
         rows.add(row("Projets en cours avec du retard", s.lateProjects()));
         rows.add(List.of());
@@ -124,9 +124,9 @@ public final class ReportExport {
         return switch (status) {
             case IN_PROGRESS -> "En cours";
             case COMPLETED -> "Terminé";
-            case PROMOTED -> "Promu";
-            case ON_HOLD -> "En pause";
-            case DROPPED -> "Arrêté";
+            case PROMOTED -> "Terminé · promu";
+            case ON_HOLD -> "À revoir";
+            case DROPPED -> "Abandonné";
         };
     }
 }
