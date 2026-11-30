@@ -554,6 +554,25 @@ audiences se calculent : rien à tenir à jour quand un projet entre ou sort d'u
 | GET | `/channels/{id}/files` | audience | Fichiers et ressources partagés, les plus récents d'abord |
 | GET | `/messages/{id}/file` | audience | Le fichier joint, ou celui de la ressource partagée |
 
+### 8.14 Rapports pour les bailleurs (étape 22)
+
+| Méthode | Chemin | Droits | Rôle |
+|---|---|---|---|
+| GET | `/cohorts/{id}/report` | A, C·c | Rapport d'une cohorte : `summary`, `projects`, `meetings` (séances tenues), `steps` |
+| GET | `/cohorts/{id}/report/export` | A, C·c | `format=xlsx` (défaut) ou `csv` ; fichier `rapport-{nom}-{date}.{ext}` |
+| GET | `/programs/{id}/report` | A, C | Toutes les cohortes du programme (un coach : les siennes) |
+| GET | `/programs/{id}/report/export` | A, C | Comme pour une cohorte |
+
+- `summary` : projets suivis et leurs issues (`inProgress`, `completed`, `promoted`, `onHold`,
+  `dropped`), avancement moyen des projets en cours, projets en retard, livrables attendus, rendus
+  (y compris à corriger) et validés, séances tenues, heures d'accompagnement collectif, taux de
+  présence (présents / attendus, animateur exclu).
+- Une séance compte si elle a commencé et n'est pas annulée ; les liens pour plus tard ne comptent
+  pas. Un projet est « présent » à une séance si l'un de ses porteurs y est venu.
+- Excel : feuilles Synthèse, Projets, Séances, Étapes (en-tête figé, filtres, vraies dates et
+  pourcentages). CSV : la liste des projets, séparateur « ; », UTF-8 avec BOM, formules neutralisées.
+- Calculé à la demande sur les données de suivi : rien n'est stocké.
+
 ---
 
 ## 9. Correspondance écrans ↔ routes
