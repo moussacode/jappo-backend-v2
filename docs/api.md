@@ -441,6 +441,29 @@ rejoignent après la planification** ; `cohortId` obligatoire, sinon 422 `COHORT
 l'écran calcule lui-même l'ouverture à partir de `joinOpensAt` et `endsAt` ; `canJoin` vaut
 `canEnter` dans la fenêtre d'ouverture, au moment de la lecture.
 
+Comme Google Meet (étape 20b) :
+
+- **Façons de créer** : `kind` = `SCHEDULED` (défaut, planifiée), `INSTANT` (« Démarrer maintenant » :
+  commence à l'instant, en visio, `plan.startsAt` facultatif) ou `LINK` (lien pour plus tard : sans
+  horaire, valable 30 jours, absent des listes). Seules les séances planifiées préviennent les invités.
+- **Débordement** : la salle reste ouverte jusqu'à 3 heures après la fin prévue (`closesAt`) ; on y
+  entre et on y revient. `POST /meetings/{id}/end` (A, animateur) la termine pour tous (`endedAt`,
+  statut `ENDED`, salle LiveKit fermée) ; ensuite 409 `MEETING_ENDED`.
+- **Lien** : `joinCode` (« abc-defg-hij ») ; l'adresse `/r/{joinCode}` du front. Un membre attendu y
+  entre comme d'habitude ; une personne extérieure passe par les routes publiques ci-dessous.
+- **Personnes extérieures** (sans compte) : `guestEmails` à la création, ou `PUT /meetings/{id}/guests`
+  `{emails}` (A, animateur ; 50 au plus) : chaque nouvelle adresse reçoit un lien personnel
+  (`/r/{code}?invite=…`) qui fait entrer directement. `GET /meetings/{id}/guests`, `POST
+  /meetings/{id}/guests/{guestId}/admit` et `/refuse` : l'animateur, l'admin et les coachs attendus
+  (`canAdmit`). La réponse d'une séance porte `guests` (`INVITED`, `WAITING`, `ADMITTED`, `REFUSED`)
+  pour qui peut faire entrer, vide sinon.
+
+| Méthode | Chemin (public, hors structure) | Rôle |
+|---|---|---|
+| GET | `/api/v1/meeting-links/{code}` | Titre, horaires, structure, animateur, `joinable` ; `invited` avec `?invite=` valable |
+| POST | `/api/v1/meeting-links/{code}/requests` | `{name, invite?}` → `{requestId, secret, status}` : `WAITING`, ou `ADMITTED` avec un lien personnel. 20 demandes par heure et par adresse IP ; 30 personnes en attente au plus (409 `WAITING_ROOM_FULL`) |
+| POST | `/api/v1/meeting-links/{code}/requests/{id}/progress` | `{secret}` → `{status, joinOpensAt, url, token}` : `WAITING`, `REFUSED`, `CLOSED` ou `ADMITTED` (jeton LiveKit, identité `guest-…`, quand la salle est ouverte) |
+
 ### 8.9 Assistant IA
 
 | Méthode | Chemin | Droits | Rôle |

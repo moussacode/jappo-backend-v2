@@ -6,6 +6,7 @@ import org.springframework.data.jpa.repository.Query;
 import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 
 public interface MeetingRepository extends JpaRepository<Meeting, UUID> {
@@ -31,6 +32,8 @@ public interface MeetingRepository extends JpaRepository<Meeting, UUID> {
             order by m.startsAt
             """)
     List<Meeting> openTo(Collection<UUID> cohortIds, Collection<UUID> enrollmentIds, Instant earliestStart, Instant to);
+
+    Optional<Meeting> findByJoinCode(String joinCode);
 
     List<Meeting> findAllByCohortActivityIdInAndCancelledAtIsNull(Collection<UUID> cohortActivityIds);
 }

@@ -19,9 +19,11 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import sn.jappo.cohort.app.People;
 import sn.jappo.meeting.app.LiveKitTokens;
+import sn.jappo.meeting.app.MeetingGuestService;
 import sn.jappo.meeting.app.MeetingService;
 import sn.jappo.meeting.app.MeetingService.View;
 import sn.jappo.meeting.domain.Meeting;
+import sn.jappo.meeting.domain.MeetingGuest;
 import sn.jappo.organization.domain.MemberRole;
 import sn.jappo.shared.error.ApiException;
 import sn.jappo.shared.security.Action;
@@ -45,7 +47,7 @@ public class MeetingController {
     private static final Duration MAX_RANGE = Duration.ofDays(550);
 
     public record PlanRequest(@NotBlank @Size(max = 200) String title, @Size(max = 5000) String description,
-                              @NotNull Instant startsAt, @NotNull @Min(5) @Max(480) Integer durationMinutes,
+                              Instant startsAt, @NotNull @Min(5) @Max(480) Integer durationMinutes,
                               @NotNull Meeting.Mode mode, @Size(max = 255) String location, Meeting.Audience audience) {
         MeetingService.Plan plan() {
             return new MeetingService.Plan(title, description, startsAt, durationMinutes, mode, location, audience);
@@ -53,7 +55,18 @@ public class MeetingController {
     }
 
     public record CreateRequest(@NotNull @Valid PlanRequest plan, UUID cohortId, UUID enrollmentId, UUID cohortActivityId,
-                                @NotNull @Size(max = MeetingService.MAX_PARTICIPANTS) Set<UUID> participantIds) {
+                                @NotNull @Size(max = MeetingService.MAX_PARTICIPANTS) Set<UUID> participantIds,
+                                Meeting.Kind kind,
+                                @Size(max = MeetingGuestService.MAX_GUEST_EMAILS) List<@Size(max = 254) String> guestEmails) {
+    }
+
+    public record GuestEmailsRequest(@NotNull @Size(max = MeetingGuestService.MAX_GUEST_EMAILS) List<@Size(max = 254) String> emails) {
+    }
+
+    public record GuestResponse(UUID id, String name, String email, MeetingGuest.Status status, Instant requestedAt, Instant attendedAt) {
+        static GuestResponse of(MeetingGuest g) {
+            return new GuestResponse(g.getId(), g.getName(), g.getEmail(), g.getStatus(), g.getRequestedAt(), g.getAttendedAt());
+        }
     }
 
     public record ParticipantsRequest(@NotNull @Size(max = MeetingService.MAX_PARTICIPANTS) Set<UUID> participantIds) {
@@ -79,7 +92,8 @@ public class MeetingController {
                                   Meeting.Mode mode, String location, Meeting.Audience audience, Meeting.Status status, PersonRef host,
                                   List<ParticipantResponse> participants, Context context, String summary,
                                   Instant cancelledAt, Instant joinOpensAt, boolean canManage, boolean canJoin,
-                                  boolean canEnter) {
+                                  boolean canEnter, Meeting.Kind kind, Instant endedAt, Instant closesAt, String joinCode,
+                                  boolean canAdmit, List<GuestResponse> guests) {
     }
 
     public record CandidateResponse(UUID memberId, String firstName, String lastName, MemberRole role, String projectName) {
@@ -131,8 +145,9 @@ public class MeetingController {
     @Authorize(Action.MEETING_PLAN)
     @PostMapping("/meetings")
     public ResponseEntity<MeetingResponse> create(@PathVariable UUID orgId, @Valid @RequestBody CreateRequest body) {
-        View view = meetings.create(CurrentMember.require(), body.plan().plan(),
-                new MeetingService.Link(body.cohortId(), body.enrollmentId(), body.cohortActivityId()), body.participantIds());
+        View view = meetings.create(CurrentMember.require(), body.plan().plan(), body.kind(),
+                new MeetingService.Link(body.cohortId(), body.enrollmentId(), body.cohortActivityId()), body.participantIds(),
+                body.guestEmails() == null ? List.of() : body.guestEmails());
         return ResponseEntity.status(201).body(response(view));
     }
 
@@ -191,6 +206,43 @@ public class MeetingController {
         return new JoinResponse(access.url(), access.token());
     }
 
+    @Operation(summary = "Terminer pour tous", description = "La salle se ferme pour tout le monde ; plus personne n'y entre.")
+    @Authorize(Action.MEETING_MANAGE)
+    @PostMapping("/meetings/{meetingId}/end")
+    public MeetingResponse end(@PathVariable UUID orgId, @PathVariable UUID meetingId) {
+        return response(meetings.end(CurrentMember.require(), meetingId));
+    }
+
+    @Operation(summary = "Personnes extérieures", description = "Invitées par email, en attente à la porte, admises. Pour l'animateur, "
+            + "l'admin et les coachs attendus à la séance.")
+    @Authorize(Action.MEETING_JOIN)
+    @GetMapping("/meetings/{meetingId}/guests")
+    public Map<String, List<GuestResponse>> guests(@PathVariable UUID orgId, @PathVariable UUID meetingId) {
+        return Map.of("items", meetings.guests(CurrentMember.require(), meetingId).stream().map(GuestResponse::of).toList());
+    }
+
+    @Operation(summary = "Faire entrer", description = "Admettre une personne qui attend à la porte.")
+    @Authorize(Action.MEETING_JOIN)
+    @PostMapping("/meetings/{meetingId}/guests/{guestId}/admit")
+    public Map<String, List<GuestResponse>> admit(@PathVariable UUID orgId, @PathVariable UUID meetingId, @PathVariable UUID guestId) {
+        return Map.of("items", meetings.decide(CurrentMember.require(), meetingId, guestId, true).stream().map(GuestResponse::of).toList());
+    }
+
+    @Operation(summary = "Refuser l'entrée")
+    @Authorize(Action.MEETING_JOIN)
+    @PostMapping("/meetings/{meetingId}/guests/{guestId}/refuse")
+    public Map<String, List<GuestResponse>> refuse(@PathVariable UUID orgId, @PathVariable UUID meetingId, @PathVariable UUID guestId) {
+        return Map.of("items", meetings.decide(CurrentMember.require(), meetingId, guestId, false).stream().map(GuestResponse::of).toList());
+    }
+
+    @Operation(summary = "Invités par email", description = "Remplace la liste : les nouvelles adresses reçoivent leur lien personnel, "
+            + "celles retirées perdent leur invitation (si elles ne sont pas venues).")
+    @Authorize(Action.MEETING_MANAGE)
+    @PutMapping("/meetings/{meetingId}/guests")
+    public MeetingResponse inviteGuests(@PathVariable UUID orgId, @PathVariable UUID meetingId, @Valid @RequestBody GuestEmailsRequest body) {
+        return response(meetings.inviteGuests(CurrentMember.require(), meetingId, body.emails()));
+    }
+
     static MeetingResponse response(View v) {
         Meeting m = v.meeting();
         People.Person host = v.people().get(m.getHostMemberId());
@@ -212,6 +264,8 @@ public class MeetingController {
                         v.roles().get(m.getHostMemberId())),
                 participants, context, m.getSummary(), m.getCancelledAt(),
                 m.getMode() == Meeting.Mode.ONLINE ? m.getStartsAt().minus(Meeting.JOIN_MARGIN) : null,
-                v.canManage(), v.canJoin(), v.canEnter());
+                v.canManage(), v.canJoin(), v.canEnter(), m.getKind(), m.getEndedAt(),
+                m.getMode() == Meeting.Mode.ONLINE ? m.closesAt() : null, m.getJoinCode(), v.canAdmit(),
+                v.guests().stream().map(GuestResponse::of).toList());
     }
 }

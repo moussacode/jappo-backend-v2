@@ -192,6 +192,100 @@ class MeetingFlowTest extends IntegrationTest {
         get(late, "/meetings/" + point, 404);
     }
 
+    @Test
+    void comme_meet_demarrer_maintenant_deborder_terminer_pour_tous() throws Exception {
+        // Démarrer maintenant : pas d'horaire à choisir, la salle est ouverte tout de suite
+        JsonNode now = post(coach, "/meetings", """
+                {"plan":{"title":"Point rapide","durationMinutes":30,"mode":"ONLINE","audience":"COHORT"},"cohortId":"%s",
+                 "participantIds":[],"kind":"INSTANT"}""".formatted(cohortA), 201);
+        assertThat(now.get("kind").asString()).isEqualTo("INSTANT");
+        assertThat(now.get("status").asString()).isEqualTo("LIVE");
+        assertThat(now.get("joinCode").asString()).matches("[a-z]{3}-[a-z]{4}-[a-z]{3}");
+        post(fatou, "/meetings/" + id(now) + "/join", null, 200);
+
+        // Lien pour plus tard : hors agenda, mais on y entre par le lien
+        JsonNode later = post(coach, "/meetings", """
+                {"plan":{"title":"Salle de l'équipe","durationMinutes":60,"mode":"ONLINE"},"participantIds":[],"kind":"LINK"}""", 201);
+        assertThat(titles(get(coach, "/meetings", 200))).doesNotContain("Salle de l'équipe");
+        post(coach, "/meetings/" + id(later) + "/join", null, 200);
+
+        // La séance dépasse l'horaire : on peut encore entrer, une heure après la fin prévue
+        String past = clock.instant().minus(Duration.ofHours(2)).toString();
+        String over = id(post(coach, "/meetings", create("Atelier long", past, "ONLINE", null, enrollmentFatou, fatou), 201));
+        JsonNode overrun = get(fatou, "/meetings/" + over, 200);
+        assertThat(overrun.get("canJoin").asBoolean()).isTrue();
+        post(fatou, "/meetings/" + over + "/join", null, 200);
+
+        // L'animateur termine pour tous : plus personne n'entre ; l'entrepreneur ne peut pas terminer
+        post(fatou, "/meetings/" + over + "/end", null, 403);
+        JsonNode ended = post(coach, "/meetings/" + over + "/end", null, 200);
+        assertThat(ended.get("status").asString()).isEqualTo("ENDED");
+        assertThat(ended.get("endedAt").isNull()).isFalse();
+        assertThat(post(fatou, "/meetings/" + over + "/join", null, 409).get("code").asString()).isEqualTo("MEETING_ENDED");
+    }
+
+    @Test
+    void une_personne_exterieure_demande_a_entrer_ou_vient_par_son_lien_personnel() throws Exception {
+        String soon = clock.instant().plus(Duration.ofMinutes(5)).toString();
+        JsonNode meeting = post(coach, "/meetings", """
+                {"plan":%s,"enrollmentId":"%s","participantIds":["%s"],"guestEmails":["Mentor@Exemple.sn"]}"""
+                .formatted(plan("Mentorat", soon, "ONLINE", null), enrollmentFatou, fatou.memberId()), 201);
+        String id = id(meeting);
+        String code = meeting.get("joinCode").asString();
+        assertThat(meeting.get("canAdmit").asBoolean()).isTrue();
+        assertThat(meeting.get("guests").get(0).get("email").asString()).isEqualTo("mentor@exemple.sn");
+        assertThat(meeting.get("guests").get(0).get("status").asString()).isEqualTo("INVITED");
+        // L'entrepreneur ne voit pas les personnes extérieures et ne les fait pas entrer
+        assertThat(get(fatou, "/meetings/" + id, 200).get("guests")).isEmpty();
+        get(fatou, "/meetings/" + id + "/guests", 403);
+
+        // Le lien de la séance, sans compte
+        JsonNode info = read(perform(getRequest("/api/v1/meeting-links/" + code), null, null, 200));
+        assertThat(info.get("title").asString()).isEqualTo("Mentorat");
+        assertThat(info.get("joinable").asBoolean()).isTrue();
+        assertThat(info.get("invited").asBoolean()).isFalse();
+        perform(getRequest("/api/v1/meeting-links/zzz-zzzz-zzz"), null, null, 404);
+
+        // Quelqu'un qui a le lien demande à entrer : il attend
+        JsonNode ask = read(perform(postRequest("/api/v1/meeting-links/" + code + "/requests"), null, "{\"name\":\"Moussa Ba\"}", 201));
+        assertThat(ask.get("status").asString()).isEqualTo("WAITING");
+        String progressPath = "/api/v1/meeting-links/" + code + "/requests/" + ask.get("requestId").asString() + "/progress";
+        String secret = "{\"secret\":\"" + ask.get("secret").asString() + "\"}";
+        assertThat(read(perform(postRequest(progressPath), null, secret, 200)).get("token").isNull()).isTrue();
+        perform(postRequest(progressPath), null, "{\"secret\":\"mauvais\"}", 404);
+
+        // Le coach le fait entrer : il reçoit son jeton, avec une identité d'invité
+        JsonNode waiting = get(coach, "/meetings/" + id + "/guests", 200).get("items");
+        String guestId = null;
+        for (JsonNode g : waiting) if ("WAITING".equals(g.get("status").asString())) guestId = g.get("id").asString();
+        post(coach, "/meetings/" + id + "/guests/" + guestId + "/admit", null, 200);
+        JsonNode admitted = read(perform(postRequest(progressPath), null, secret, 200));
+        assertThat(admitted.get("status").asString()).isEqualTo("ADMITTED");
+        Claims claims = Jwts.parser()
+                .verifyWith(Keys.hmacShaKeyFor("test-secret-livekit-0123456789abcdef0123456789".getBytes(StandardCharsets.UTF_8)))
+                .clock(() -> java.util.Date.from(clock.instant()))
+                .build().parseSignedClaims(admitted.get("token").asString()).getPayload();
+        assertThat(claims.getSubject()).startsWith("guest-");
+        assertThat(claims.get("name", String.class)).isEqualTo("Moussa Ba");
+
+        // Invitée par email : son lien personnel la fait entrer sans attendre
+        String invite = mailer.lastToken("mentor@exemple.sn", "?invite=");
+        assertThat(read(perform(getRequest("/api/v1/meeting-links/" + code + "?invite=" + invite), null, null, 200))
+                .get("invited").asBoolean()).isTrue();
+        JsonNode direct = read(perform(postRequest("/api/v1/meeting-links/" + code + "/requests"), null,
+                "{\"name\":\"Awa Mentor\",\"invite\":\"" + invite + "\"}", 201));
+        assertThat(direct.get("status").asString()).isEqualTo("ADMITTED");
+
+        // Refuser, puis terminer : la demande est close
+        JsonNode other = read(perform(postRequest("/api/v1/meeting-links/" + code + "/requests"), null, "{\"name\":\"Inconnu\"}", 201));
+        post(coach, "/meetings/" + id + "/guests/" + other.get("requestId").asString() + "/refuse", null, 200);
+        String otherPath = "/api/v1/meeting-links/" + code + "/requests/" + other.get("requestId").asString() + "/progress";
+        assertThat(read(perform(postRequest(otherPath), null, "{\"secret\":\"" + other.get("secret").asString() + "\"}", 200))
+                .get("status").asString()).isEqualTo("REFUSED");
+        post(coach, "/meetings/" + id + "/end", null, 200);
+        assertThat(read(perform(postRequest(progressPath), null, secret, 200)).get("status").asString()).isEqualTo("CLOSED");
+    }
+
     private static boolean attended(JsonNode meeting, Account who) {
         for (JsonNode p : meeting.get("participants")) {
             if (p.get("memberId").asString().equals(who.memberId().toString())) return !p.get("attendedAt").isNull();

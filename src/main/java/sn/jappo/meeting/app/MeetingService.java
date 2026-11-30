@@ -16,6 +16,7 @@ import sn.jappo.cohort.domain.CohortRepositories.ProjectRepository;
 import sn.jappo.cohort.domain.Enrollment;
 import sn.jappo.cohort.domain.Project;
 import sn.jappo.meeting.domain.Meeting;
+import sn.jappo.meeting.domain.MeetingGuest;
 import sn.jappo.meeting.domain.MeetingRepository;
 import sn.jappo.organization.domain.Member;
 import sn.jappo.organization.domain.MemberRole;
@@ -31,6 +32,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -54,7 +56,9 @@ import java.util.stream.Stream;
  *   <li>Planifier : l'admin ; un coach, dans ses cohortes (ou sans cohorte, entre membres de l'équipe).</li>
  *   <li>Modifier, annuler, compte rendu, présence : l'admin et l'animateur.</li>
  *   <li>Entrer dans la salle : l'animateur, les participants et l'admin, 15 minutes avant le début
- *   et jusqu'à 15 minutes après la fin.</li>
+ *   et jusqu'à 3 heures après la fin prévue (la séance peut déborder), sauf si l'animateur l'a terminée.</li>
+ *   <li>Personnes extérieures (MeetingGuestService) : l'animateur, ou quelqu'un de l'équipe invité,
+ *   les admet ; l'animateur les invite par email.</li>
  * </ul>
  */
 @Service
@@ -81,7 +85,7 @@ public class MeetingService {
     /** Une séance prête à afficher pour une personne. */
     public record View(Meeting meeting, List<Meeting.Participant> attendees, Map<UUID, People.Person> people, Map<UUID, MemberRole> roles, Cohort cohort,
                        Program program, String projectName, String activityTitle, boolean canManage, boolean canJoin,
-                       boolean canEnter, Instant now) {
+                       boolean canEnter, boolean canAdmit, List<MeetingGuest> guests, Instant now) {
     }
 
     private final MeetingRepository meetings;
@@ -96,12 +100,14 @@ public class MeetingService {
     private final LiveKitTokens livekit;
     private final ApplicationEventPublisher events;
     private final CohortService cohortService;
+    private final MeetingGuestService guestService;
     private final Clock clock;
 
     public MeetingService(MeetingRepository meetings, CohortRepository cohorts, EnrollmentRepository enrollments,
                           ProjectRepository projects, CohortActivityRepository cohortActivities, ProgramRepository programs,
                           MemberRepository members, CohortPolicy cohortPolicy, People people, LiveKitTokens livekit,
-                          ApplicationEventPublisher events, CohortService cohortService, Clock clock) {
+                          ApplicationEventPublisher events, CohortService cohortService, MeetingGuestService guestService,
+                          Clock clock) {
         this.meetings = meetings;
         this.cohorts = cohorts;
         this.enrollments = enrollments;
@@ -114,6 +120,7 @@ public class MeetingService {
         this.livekit = livekit;
         this.events = events;
         this.cohortService = cohortService;
+        this.guestService = guestService;
         this.clock = clock;
     }
 
@@ -145,6 +152,7 @@ public class MeetingService {
             }
         }
         return views(current, found.values().stream()
+                .filter(m -> m.getKind() != Meeting.Kind.LINK)
                 .filter(m -> m.endsAt().isAfter(from))
                 .sorted(Comparator.comparing(Meeting::getStartsAt))
                 .toList());
@@ -195,13 +203,67 @@ public class MeetingService {
 
     @Transactional
     public View create(CurrentMember current, Plan plan, Link requested, Set<UUID> participantIds) {
+        return create(current, plan, Meeting.Kind.SCHEDULED, requested, participantIds, List.of());
+    }
+
+    /**
+     * Planifier ; ou « Démarrer maintenant » (commence tout de suite, en visio) ; ou créer un lien pour
+     * plus tard (sans horaire, valable 30 jours, hors agenda). Les invités sont prévenus, sauf pour une
+     * séance instantanée ou un lien (on partage le lien soi-même) ; les adresses email reçoivent leur lien.
+     */
+    @Transactional
+    public View create(CurrentMember current, Plan plan, Meeting.Kind kind, Link requested, Set<UUID> participantIds,
+                       Collection<String> guestEmails) {
         Link link = resolve(current, requested);
         Meeting meeting = new Meeting(current.memberId(), link.cohortId(), link.enrollmentId(), link.cohortActivityId());
-        apply(meeting, plan);
+        Meeting.Kind effective = kind == null ? Meeting.Kind.SCHEDULED : kind;
+        meeting.kind(effective);
+        Plan applied = effective == Meeting.Kind.SCHEDULED ? plan
+                : new Plan(plan.title(), plan.description(), clock.instant(), plan.durationMinutes(), Meeting.Mode.ONLINE, null, plan.audience());
+        apply(meeting, applied);
         meeting.replaceParticipants(checkParticipants(current, link, participantIds), current.organizationId());
         meetings.saveAndFlush(meeting);
-        publish(MeetingEvent.Kind.SCHEDULED, current, meeting, audienceOf(meeting));
+        if (guestEmails != null && !guestEmails.isEmpty()) guestService.invite(meeting, guestEmails, nameOf(current.memberId()));
+        if (effective == Meeting.Kind.SCHEDULED) publish(MeetingEvent.Kind.SCHEDULED, current, meeting, audienceOf(meeting));
         return get(current, meeting.getId());
+    }
+
+    /** Terminer la séance pour tout le monde : la salle se ferme, plus personne n'y entre. */
+    @Transactional
+    public View end(CurrentMember current, UUID id) {
+        Meeting meeting = manageable(current, id);
+        if (meeting.getMode() != Meeting.Mode.ONLINE) throw ApiException.conflict("MEETING_IN_PERSON", "Cette séance a lieu en présentiel.");
+        if (meeting.getCancelledAt() != null) throw ApiException.conflict("MEETING_CANCELLED", "Cette séance est annulée.");
+        meeting.end(clock.instant());
+        meetings.flush();
+        livekit.closeRoom(meeting.getRoomName());
+        return get(current, id);
+    }
+
+    /** Les personnes extérieures d'une séance (invitées par email, en attente, admises). */
+    @Transactional(readOnly = true)
+    public List<MeetingGuest> guests(CurrentMember current, UUID id) {
+        Meeting meeting = visible(current, id);
+        if (!canAdmit(current, meeting, audienceOf(meeting))) throw ApiException.forbidden("Seuls l'animateur et l'équipe invitée font entrer.");
+        return guestService.of(meeting.getId());
+    }
+
+    /** Admettre ou refuser une personne qui attend à la porte. */
+    @Transactional
+    public List<MeetingGuest> decide(CurrentMember current, UUID id, UUID guestId, boolean admit) {
+        Meeting meeting = visible(current, id);
+        if (!canAdmit(current, meeting, audienceOf(meeting))) throw ApiException.forbidden("Seuls l'animateur et l'équipe invitée font entrer.");
+        guestService.decide(meeting, guestId, admit, current.memberId());
+        return guestService.of(meeting.getId());
+    }
+
+    /** Remplacer la liste des invités par email : les nouvelles adresses reçoivent leur lien personnel. */
+    @Transactional
+    public View inviteGuests(CurrentMember current, UUID id, Collection<String> emails) {
+        Meeting meeting = manageable(current, id);
+        if (meeting.getMode() != Meeting.Mode.ONLINE) throw ApiException.conflict("MEETING_IN_PERSON", "Cette séance a lieu en présentiel.");
+        guestService.invite(meeting, emails, nameOf(current.memberId()));
+        return get(current, id);
     }
 
     @Transactional
@@ -274,6 +336,7 @@ public class MeetingService {
         Instant now = clock.instant();
         if (meeting.getMode() != Meeting.Mode.ONLINE) throw ApiException.conflict("MEETING_IN_PERSON", "Cette séance a lieu en présentiel.");
         if (meeting.getCancelledAt() != null) throw ApiException.conflict("MEETING_CANCELLED", "Cette séance est annulée.");
+        if (meeting.getEndedAt() != null) throw ApiException.conflict("MEETING_ENDED", "L'animateur a terminé cette séance.");
         if (now.isBefore(meeting.getStartsAt().minus(Meeting.JOIN_MARGIN))) {
             throw ApiException.conflict("MEETING_NOT_OPEN", "La salle ouvre 15 minutes avant le début de la séance.");
         }
@@ -282,11 +345,25 @@ public class MeetingService {
             throw new ApiException(HttpStatus.SERVICE_UNAVAILABLE, "VIDEO_UNAVAILABLE", "La visio n'est pas encore configurée pour cette structure.");
         }
         meeting.recordArrival(current.memberId(), current.organizationId(), now);
-        People.Person me = people.of(Set.of(current.memberId())).get(current.memberId());
-        String name = me == null ? "Participant" : (me.firstName() + " " + me.lastName()).strip();
-        Duration validity = Duration.between(now, meeting.endsAt().plus(Meeting.JOIN_MARGIN)).plusHours(1);
-        return livekit.issue(meeting.getRoomName(), current.memberId(), name, meeting.getHostMemberId().equals(current.memberId()),
-                now, validity);
+        return livekit.issue(meeting.getRoomName(), current.memberId(), nameOf(current.memberId()),
+                meeting.getHostMemberId().equals(current.memberId()), now, tokenValidity(meeting, now));
+    }
+
+    /** Jusqu'à la fermeture de la salle (plus une marge), au plus 12 heures : au-delà, on redemande un jeton. */
+    static Duration tokenValidity(Meeting meeting, Instant now) {
+        Duration untilClose = Duration.between(now, meeting.closesAt()).plusHours(1);
+        return untilClose.compareTo(Duration.ofHours(12)) > 0 ? Duration.ofHours(12) : untilClose;
+    }
+
+    private String nameOf(UUID memberId) {
+        People.Person me = people.of(Set.of(memberId)).get(memberId);
+        return me == null ? "Participant" : (me.firstName() + " " + me.lastName()).strip();
+    }
+
+    /** Faire entrer les personnes extérieures : l'animateur, l'admin, ou un coach attendu à la séance. */
+    private static boolean canAdmit(CurrentMember current, Meeting meeting, Set<UUID> audience) {
+        return canManage(current, meeting)
+                || (current.is(MemberRole.FACILITATOR) && audience.contains(current.memberId()));
     }
 
     // ------------------------------------------------------------------ interne
@@ -296,6 +373,7 @@ public class MeetingService {
         if (plan.mode() == Meeting.Mode.IN_PERSON && location == null) {
             throw ApiException.invalid("location", "LOCATION_REQUIRED", "Indiquez le lieu de la séance.");
         }
+        if (plan.startsAt() == null) throw ApiException.invalid("startsAt", "NOT_NULL", "Choisissez la date et l'heure.");
         meeting.plan(plan.title().strip(), blankToNull(plan.description()), plan.startsAt(), plan.durationMinutes(), plan.mode(), location);
         Meeting.Audience audience = plan.audience() == null ? meeting.getAudience() : plan.audience();
         if (audience == Meeting.Audience.COHORT && meeting.getCohortId() == null) {
@@ -464,6 +542,11 @@ public class MeetingService {
         Map<UUID, CohortActivity> activitiesById = cohortActivities.findAllById(ids(list, Meeting::getCohortActivityId)).stream()
                 .collect(Collectors.toMap(CohortActivity::getId, Function.identity()));
         Instant now = clock.instant();
+        // Personnes extérieures : seulement pour qui peut les faire entrer
+        Set<UUID> admitting = list.stream().filter(m -> canAdmit(current, m, audiences.get(m.getId()))).map(Meeting::getId).collect(Collectors.toSet());
+        Map<UUID, List<MeetingGuest>> guestsByMeeting = guestService.ofAll(admitting).stream()
+                .sorted(Comparator.comparing(MeetingGuest::getCreatedAt))
+                .collect(Collectors.groupingBy(MeetingGuest::getMeetingId));
         List<View> views = new ArrayList<>();
         for (Meeting m : list) {
             Cohort cohort = m.getCohortId() == null ? null : cohortsById.get(m.getCohortId());
@@ -481,7 +564,8 @@ public class MeetingService {
                     .toList();
             views.add(new View(m, attendees, names, roles, cohort, cohort == null ? null : programsById.get(cohort.getProgramId()),
                     project == null ? null : project.getName(), activity == null ? null : activity.getTitle(),
-                    canManage(current, m), canJoin, canEnter, now));
+                    canManage(current, m), canJoin, canEnter, admitting.contains(m.getId()),
+                    guestsByMeeting.getOrDefault(m.getId(), List.of()), now));
         }
         return views;
     }

@@ -98,6 +98,7 @@ class ArchitectureTest {
     void acces_sans_filtre_de_structure_limite() {
         noClasses().that().doNotHaveSimpleName("MeService")
                 .and().doNotHaveSimpleName("InvitationService")
+                .and().doNotHaveSimpleName("MeetingGuestService")
                 .and().doNotHaveSimpleName("SystemScope")
                 .should().dependOnClassesThat().areAssignableTo(SystemScope.class)
                 .check(classes);

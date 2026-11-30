@@ -14,6 +14,7 @@ import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.type.SqlTypes;
 import sn.jappo.shared.domain.TenantEntity;
 
+import java.security.SecureRandom;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.HashSet;
@@ -26,8 +27,9 @@ import java.util.stream.Collectors;
 
 /**
  * Séance : un rendez-vous en visio (salle LiveKit) ou en présentiel (un lieu), animé par un membre,
- * avec des participants (docs/produit.md, § 6.11). Son statut se calcule à partir des horaires et
- * de l'annulation ; il n'est pas stocké.
+ * avec des participants (docs/produit.md, § 6.11). Son statut se calcule à partir des horaires, de
+ * l'annulation et de la fin donnée par l'animateur ; il n'est pas stocké. Comme sur Google Meet, la
+ * salle ne se ferme pas à l'heure prévue : on peut y rester, et y revenir, jusqu'à 3 heures après.
  */
 @Entity
 @Table(name = "meeting")
@@ -43,8 +45,18 @@ public class Meeting extends TenantEntity {
      */
     public enum Audience { INVITED, COHORT, PROJECT }
 
+    /** Planifiée ; instantanée (« Démarrer maintenant ») ; lien pour plus tard (sans horaire, valable 30 jours). */
+    public enum Kind { SCHEDULED, INSTANT, LINK }
+
     /** On entre dans la salle un peu avant le début, et on peut y rester un peu après la fin. */
     public static final Duration JOIN_MARGIN = Duration.ofMinutes(15);
+    /** Dépassement permis : la salle reste ouverte jusqu'à 3 heures après la fin prévue. */
+    public static final Duration OVERRUN = Duration.ofHours(3);
+    /** Un lien pour plus tard reste valable 30 jours. */
+    public static final Duration LINK_VALIDITY = Duration.ofDays(30);
+
+    private static final String CODE_LETTERS = "abcdefghijkmnopqrstuvwxyz";
+    private static final SecureRandom RANDOM = new SecureRandom();
 
     /** {@code attendedAt} : présence (première entrée dans la salle, ou cochée par l'animateur). */
     @Embeddable
@@ -72,6 +84,17 @@ public class Meeting extends TenantEntity {
 
     @Column(length = 255)
     private String location;
+
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false)
+    private Kind kind = Kind.SCHEDULED;
+
+    /** Le lien de la séance : /r/{code}. */
+    @Column(name = "join_code", length = 12)
+    private String joinCode;
+
+    @Column(name = "ended_at")
+    private Instant endedAt;
 
     @Column(name = "room_name", length = 100)
     private String roomName;
@@ -122,19 +145,53 @@ public class Meeting extends TenantEntity {
         this.mode = mode;
         this.location = mode == Mode.IN_PERSON ? location : null;
         if (mode == Mode.ONLINE && roomName == null) roomName = "jappo-" + UUID.randomUUID();
-        if (mode == Mode.IN_PERSON) roomName = null;
+        if (mode == Mode.ONLINE && joinCode == null) joinCode = newCode();
+        if (mode == Mode.IN_PERSON) {
+            roomName = null;
+            joinCode = null;
+        }
     }
 
     public Status status(Instant now) {
         if (cancelledAt != null) return Status.CANCELLED;
+        if (endedAt != null) return Status.ENDED;
         if (now.isBefore(startsAt)) return Status.UPCOMING;
+        if (kind == Kind.LINK) return now.isBefore(closesAt()) ? Status.LIVE : Status.ENDED;
         return now.isBefore(endsAt()) ? Status.LIVE : Status.ENDED;
     }
 
-    /** La salle est ouverte 15 minutes avant le début et jusqu'à 15 minutes après la fin. */
+    /**
+     * La salle ouvre 15 minutes avant le début et reste ouverte jusqu'à 3 heures après la fin
+     * prévue (un lien pour plus tard : 30 jours), sauf si l'animateur a terminé la séance.
+     */
     public boolean isJoinable(Instant now) {
-        return mode == Mode.ONLINE && cancelledAt == null
-                && !now.isBefore(startsAt.minus(JOIN_MARGIN)) && now.isBefore(endsAt().plus(JOIN_MARGIN));
+        return mode == Mode.ONLINE && cancelledAt == null && endedAt == null
+                && !now.isBefore(startsAt.minus(JOIN_MARGIN)) && now.isBefore(closesAt());
+    }
+
+    /** Fermeture de la salle au plus tard. */
+    public Instant closesAt() {
+        return kind == Kind.LINK ? startsAt.plus(LINK_VALIDITY) : endsAt().plus(OVERRUN);
+    }
+
+    /** « Démarrer maintenant » ou lien pour plus tard. */
+    public void kind(Kind kind) {
+        this.kind = kind == null ? Kind.SCHEDULED : kind;
+    }
+
+    /** L'animateur termine la séance pour tout le monde. */
+    public void end(Instant at) {
+        if (endedAt == null) endedAt = at;
+    }
+
+    /** Code de lien façon Meet : « abc-defg-hij ». */
+    private static String newCode() {
+        StringBuilder code = new StringBuilder();
+        for (int i = 0; i < 10; i++) {
+            if (i == 3 || i == 7) code.append('-');
+            code.append(CODE_LETTERS.charAt(RANDOM.nextInt(CODE_LETTERS.length())));
+        }
+        return code.toString();
     }
 
     public Instant endsAt() {
@@ -209,4 +266,7 @@ public class Meeting extends TenantEntity {
     public UUID getCohortActivityId() { return cohortActivityId; }
     public String getSummary() { return summary; }
     public Instant getCancelledAt() { return cancelledAt; }
+    public Instant getEndedAt() { return endedAt; }
+    public Kind getKind() { return kind; }
+    public String getJoinCode() { return joinCode; }
 }
