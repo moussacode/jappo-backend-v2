@@ -445,7 +445,7 @@ Comme Google Meet (étape 20b) :
 
 - **Façons de créer** : `kind` = `SCHEDULED` (défaut, planifiée), `INSTANT` (« Démarrer maintenant » :
   commence à l'instant, en visio, `plan.startsAt` facultatif) ou `LINK` (lien pour plus tard : sans
-  horaire, valable 30 jours, absent des listes). Seules les séances planifiées préviennent les invités.
+  horaire, valable 30 jours, absent des listes). Un lien pour plus tard ne prévient personne.
 - **Débordement** : la salle reste ouverte jusqu'à 3 heures après la fin prévue (`closesAt`) ; on y
   entre et on y revient. `POST /meetings/{id}/end` (A, animateur) la termine pour tous (`endedAt`,
   statut `ENDED`, salle LiveKit fermée) ; ensuite 409 `MEETING_ENDED`.

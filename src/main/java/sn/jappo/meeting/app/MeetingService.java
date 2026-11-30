@@ -208,8 +208,8 @@ public class MeetingService {
 
     /**
      * Planifier ; ou « Démarrer maintenant » (commence tout de suite, en visio) ; ou créer un lien pour
-     * plus tard (sans horaire, valable 30 jours, hors agenda). Les invités sont prévenus, sauf pour une
-     * séance instantanée ou un lien (on partage le lien soi-même) ; les adresses email reçoivent leur lien.
+     * plus tard (sans horaire, valable 30 jours, hors agenda). Les invités sont prévenus, sauf pour un
+     * lien pour plus tard (on le partage soi-même) ; les adresses email reçoivent leur lien.
      */
     @Transactional
     public View create(CurrentMember current, Plan plan, Meeting.Kind kind, Link requested, Set<UUID> participantIds,
@@ -224,7 +224,8 @@ public class MeetingService {
         meeting.replaceParticipants(checkParticipants(current, link, participantIds), current.organizationId());
         meetings.saveAndFlush(meeting);
         if (guestEmails != null && !guestEmails.isEmpty()) guestService.invite(meeting, guestEmails, nameOf(current.memberId()));
-        if (effective == Meeting.Kind.SCHEDULED) publish(MeetingEvent.Kind.SCHEDULED, current, meeting, audienceOf(meeting));
+        // Un lien pour plus tard ne prévient personne : on le partage soi-même
+        if (effective != Meeting.Kind.LINK) publish(MeetingEvent.Kind.SCHEDULED, current, meeting, audienceOf(meeting));
         return get(current, meeting.getId());
     }
 
