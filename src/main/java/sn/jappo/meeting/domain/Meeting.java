@@ -37,6 +37,12 @@ public class Meeting extends TenantEntity {
 
     public enum Status { UPCOMING, LIVE, ENDED, CANCELLED }
 
+    /**
+     * Qui est invité : les personnes choisies, toute la cohorte (ses coachs et les porteurs de ses
+     * projets en cours, y compris ceux qui la rejoignent ensuite), ou l'équipe du projet et ses coachs.
+     */
+    public enum Audience { INVITED, COHORT, PROJECT }
+
     /** On entre dans la salle un peu avant le début, et on peut y rester un peu après la fin. */
     public static final Duration JOIN_MARGIN = Duration.ofMinutes(15);
 
@@ -78,6 +84,10 @@ public class Meeting extends TenantEntity {
 
     @Column(name = "enrollment_id", updatable = false)
     private UUID enrollmentId;
+
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false)
+    private Audience audience = Audience.INVITED;
 
     @Column(name = "cohort_activity_id", updatable = false)
     private UUID cohortActivityId;
@@ -149,11 +159,25 @@ public class Meeting extends TenantEntity {
         });
     }
 
-    /** Première entrée dans la salle : vaut présence (les entrées suivantes ne la changent pas). */
-    public void recordArrival(UUID memberId, Instant at) {
-        participants.stream().filter(p -> p.memberId().equals(memberId) && p.attendedAt() == null).findFirst()
-                .ifPresent(p -> markAttendance(memberId, at));
+    /** Présence de quelqu'un de l'audience, invité nommément ou non (on garde une trace par personne). */
+    public void recordAttendance(UUID memberId, UUID organizationId, Instant at) {
+        if (memberId.equals(hostMemberId)) return;
+        participants.removeIf(p -> p.memberId().equals(memberId));
+        participants.add(new Participant(memberId, organizationId, at));
     }
+
+    /** Première entrée dans la salle : vaut présence (les entrées suivantes ne la changent pas). */
+    public void recordArrival(UUID memberId, UUID organizationId, Instant at) {
+        boolean already = participants.stream().anyMatch(p -> p.memberId().equals(memberId) && p.attendedAt() != null);
+        if (!already) recordAttendance(memberId, organizationId, at);
+    }
+
+    /** Toute la cohorte, ou l'équipe du projet : il faut le rattachement correspondant. */
+    public void openTo(Audience audience) {
+        this.audience = audience == null ? Audience.INVITED : audience;
+    }
+
+    public Audience getAudience() { return audience; }
 
     public void cancel(Instant at) {
         this.cancelledAt = at;

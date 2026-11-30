@@ -111,6 +111,9 @@ class MeetingFlowTest extends IntegrationTest {
         String later = clock.instant().plus(Duration.ofHours(2)).toString();
         JsonNode moved = patch(coach, "/meetings/" + id, plan("Point d'étape", later, "ONLINE", null), 200);
         assertThat(moved.get("canJoin").asBoolean()).isFalse();
+        // Admise dans la salle, qui n'est pas encore ouverte : l'écran attend l'heure tout seul
+        assertThat(get(fatou, "/meetings/" + id, 200).get("canEnter").asBoolean()).isTrue();
+        assertThat(get(otherCoach, "/meetings?cohortId=" + cohortA, 200).get("items")).isEmpty();
         assertThat(types(get(fatou, "/notifications", 200))).contains("meeting.updated");
         JsonNode tooEarly = post(fatou, "/meetings/" + id + "/join", null, 409);
         assertThat(tooEarly.get("code").asString()).isEqualTo("MEETING_NOT_OPEN");
@@ -155,6 +158,38 @@ class MeetingFlowTest extends IntegrationTest {
         JsonNode reduced = put(admin, "/meetings/" + next + "/participants", "{\"participantIds\":[\"" + coach.memberId() + "\"]}", 200);
         assertThat(reduced.get("participants")).hasSize(1);
         get(fatou, "/meetings/" + next, 404);
+    }
+
+    @Test
+    void une_seance_de_cohorte_s_ouvre_aussi_a_ceux_qui_la_rejoignent_ensuite() throws Exception {
+        String soon = clock.instant().plus(Duration.ofMinutes(5)).toString();
+        String plan = "{\"title\":\"Masterclass\",\"startsAt\":\"%s\",\"durationMinutes\":60,\"mode\":\"ONLINE\",\"audience\":\"COHORT\"}"
+                .formatted(soon);
+        // Toute la cohorte : il faut la cohorte
+        post(coach, "/meetings", "{\"plan\":%s,\"participantIds\":[]}".formatted(plan), 422);
+        JsonNode meeting = post(coach, "/meetings", "{\"plan\":%s,\"cohortId\":\"%s\",\"participantIds\":[]}".formatted(plan, cohortA), 201);
+        String id = id(meeting);
+        assertThat(meeting.get("audience").asString()).isEqualTo("COHORT");
+        assertThat(attended(meeting, fatou)).isFalse();
+        assertThat(types(get(fatou, "/notifications", 200))).contains("meeting.scheduled");
+
+        // Une entrepreneuse arrivée après la planification la voit et entre dans la salle
+        Account late = joinCohort(cohortA, "Sunu Lait", "Khady");
+        assertThat(titles(get(late, "/meetings", 200))).containsExactly("Masterclass");
+        assertThat(get(late, "/meetings/" + id, 200).get("canJoin").asBoolean()).isTrue();
+        post(late, "/meetings/" + id + "/join", null, 200);
+        assertThat(attended(get(coach, "/meetings/" + id, 200), late)).isTrue();
+
+        // Une autre cohorte n'y a pas accès
+        assertThat(titles(get(awa, "/meetings", 200))).isEmpty();
+        post(awa, "/meetings/" + id + "/join", null, 404);
+
+        // L'équipe d'un projet : ses porteurs, pas les autres de la cohorte
+        String projectPlan = plan.replace("COHORT", "PROJECT").replace("Masterclass", "Point AgriFresh");
+        String point = id(post(coach, "/meetings", "{\"plan\":%s,\"enrollmentId\":\"%s\",\"participantIds\":[]}"
+                .formatted(projectPlan, enrollmentFatou), 201));
+        get(fatou, "/meetings/" + point, 200);
+        get(late, "/meetings/" + point, 404);
     }
 
     private static boolean attended(JsonNode meeting, Account who) {

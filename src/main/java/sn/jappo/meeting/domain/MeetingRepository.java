@@ -22,5 +22,15 @@ public interface MeetingRepository extends JpaRepository<Meeting, UUID> {
             """)
     List<Meeting> search(boolean all, UUID memberId, Instant earliestStart, Instant to, UUID cohortId, UUID enrollmentId);
 
+    /** Séances ouvertes à toute une cohorte, ou à l'équipe d'un projet (audience calculée). */
+    @Query("""
+            select m from Meeting m
+            where m.startsAt < :to and m.startsAt > :earliestStart
+              and ((m.audience = sn.jappo.meeting.domain.Meeting.Audience.COHORT and m.cohortId in :cohortIds)
+                or (m.audience = sn.jappo.meeting.domain.Meeting.Audience.PROJECT and m.enrollmentId in :enrollmentIds))
+            order by m.startsAt
+            """)
+    List<Meeting> openTo(Collection<UUID> cohortIds, Collection<UUID> enrollmentIds, Instant earliestStart, Instant to);
+
     List<Meeting> findAllByCohortActivityIdInAndCancelledAtIsNull(Collection<UUID> cohortActivityIds);
 }

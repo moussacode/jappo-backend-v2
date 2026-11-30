@@ -430,6 +430,17 @@ Précisions (étape 15) : LiveKit crée la salle à la première entrée, aucun 
 n'est nécessaire. Le lien des notifications de séance mène à Mon parcours (entrepreneur) ou à
 l'Accueil (équipe), avec `?seance={id}` qui ouvre le panneau de la séance.
 
+Audience (étape 20) : `plan.audience` vaut `INVITED` (défaut : les personnes choisies), `COHORT`
+(toute la cohorte : ses coachs et les porteurs de ses projets en cours, **y compris ceux qui la
+rejoignent après la planification** ; `cohortId` obligatoire, sinon 422 `COHORT_REQUIRED`) ou
+`PROJECT` (les porteurs du projet et les coachs de sa cohorte ; `enrollmentId` obligatoire, sinon
+422 `PROJECT_REQUIRED`). L'audience est calculée à chaque lecture : elle donne accès à la séance,
+à la salle, aux notifications et à la présence, en plus des `participantIds` nommés. La liste
+`participants` de la réponse contient toute l'audience (sans l'animateur), avec sa présence.
+`canEnter` dit si la personne est admise dans la salle (séance en ligne), quelle que soit l'heure :
+l'écran calcule lui-même l'ouverture à partir de `joinOpensAt` et `endsAt` ; `canJoin` vaut
+`canEnter` dans la fenêtre d'ouverture, au moment de la lecture.
+
 ### 8.9 Assistant IA
 
 | Méthode | Chemin | Droits | Rôle |

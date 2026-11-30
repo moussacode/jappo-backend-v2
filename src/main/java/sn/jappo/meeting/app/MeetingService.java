@@ -66,7 +66,8 @@ public class MeetingService {
     private static final DateTimeFormatter WHEN = DateTimeFormatter.ofPattern("EEEE d MMMM 'à' HH'h'mm", Locale.FRENCH);
 
     /** Ce qu'il faut pour planifier ou modifier une séance. */
-    public record Plan(String title, String description, Instant startsAt, int durationMinutes, Meeting.Mode mode, String location) {
+    public record Plan(String title, String description, Instant startsAt, int durationMinutes, Meeting.Mode mode, String location,
+                       Meeting.Audience audience) {
     }
 
     /** Rattachement facultatif : une cohorte, un projet (sa participation), une activité de type séance. */
@@ -78,9 +79,9 @@ public class MeetingService {
     }
 
     /** Une séance prête à afficher pour une personne. */
-    public record View(Meeting meeting, Map<UUID, People.Person> people, Map<UUID, MemberRole> roles, Cohort cohort,
+    public record View(Meeting meeting, List<Meeting.Participant> attendees, Map<UUID, People.Person> people, Map<UUID, MemberRole> roles, Cohort cohort,
                        Program program, String projectName, String activityTitle, boolean canManage, boolean canJoin,
-                       Instant now) {
+                       boolean canEnter, Instant now) {
     }
 
     private final MeetingRepository meetings;
@@ -132,10 +133,21 @@ public class MeetingService {
             if (scope == null && enrollmentId != null) scope = enrollments.findById(enrollmentId).map(Enrollment::getCohortId).orElse(null);
             all = scope != null && cohorts.findById(scope).map(c -> cohortPolicy.canSee(current, c)).orElse(false);
         }
-        List<Meeting> found = meetings.search(all, current.memberId(), from.minus(LONGEST), to, cohortId, enrollmentId).stream()
+        Map<UUID, Meeting> found = new LinkedHashMap<>();
+        meetings.search(all, current.memberId(), from.minus(LONGEST), to, cohortId, enrollmentId).forEach(m -> found.put(m.getId(), m));
+        if (!all) {
+            Scope scope = scopeOf(current);
+            if (!scope.cohortIds().isEmpty() || !scope.enrollmentIds().isEmpty()) {
+                meetings.openTo(orNone(scope.cohortIds()), orNone(scope.enrollmentIds()), from.minus(LONGEST), to).stream()
+                        .filter(m -> cohortId == null || cohortId.equals(m.getCohortId()))
+                        .filter(m -> enrollmentId == null || enrollmentId.equals(m.getEnrollmentId()))
+                        .forEach(m -> found.put(m.getId(), m));
+            }
+        }
+        return views(current, found.values().stream()
                 .filter(m -> m.endsAt().isAfter(from))
-                .toList();
-        return views(current, found);
+                .sorted(Comparator.comparing(Meeting::getStartsAt))
+                .toList());
     }
 
     @Transactional(readOnly = true)
@@ -188,7 +200,7 @@ public class MeetingService {
         apply(meeting, plan);
         meeting.replaceParticipants(checkParticipants(current, link, participantIds), current.organizationId());
         meetings.saveAndFlush(meeting);
-        publish(MeetingEvent.Kind.SCHEDULED, current, meeting, meeting.participantIds());
+        publish(MeetingEvent.Kind.SCHEDULED, current, meeting, audienceOf(meeting));
         return get(current, meeting.getId());
     }
 
@@ -202,7 +214,7 @@ public class MeetingService {
         apply(meeting, plan);
         meetings.flush();
         // Prévenir seulement d'un changement utile : horaire, durée ou lieu d'une séance à venir
-        if (moved && !wasOver) publish(MeetingEvent.Kind.UPDATED, current, meeting, meeting.participantIds());
+        if (moved && !wasOver) publish(MeetingEvent.Kind.UPDATED, current, meeting, audienceOf(meeting));
         return get(current, id);
     }
 
@@ -230,11 +242,11 @@ public class MeetingService {
     @Transactional
     public View markAttendance(CurrentMember current, UUID id, UUID memberId, boolean present) {
         Meeting meeting = manageable(current, id);
-        if (!meeting.participantIds().contains(memberId)) throw ApiException.notFound();
+        if (memberId.equals(meeting.getHostMemberId()) || !audienceOf(meeting).contains(memberId)) throw ApiException.notFound();
         if (present && meeting.getStartsAt().isAfter(clock.instant())) {
             throw ApiException.conflict("MEETING_NOT_STARTED", "La présence se note une fois la séance commencée.");
         }
-        meeting.markAttendance(memberId, present ? clock.instant() : null);
+        meeting.recordAttendance(memberId, current.organizationId(), present ? clock.instant() : null);
         meetings.flush();
         return get(current, id);
     }
@@ -248,7 +260,7 @@ public class MeetingService {
         }
         meeting.cancel(clock.instant());
         meetings.flush();
-        publish(MeetingEvent.Kind.CANCELLED, current, meeting, meeting.participantIds());
+        publish(MeetingEvent.Kind.CANCELLED, current, meeting, audienceOf(meeting));
         return get(current, id);
     }
 
@@ -256,7 +268,7 @@ public class MeetingService {
     @Transactional
     public LiveKitTokens.Access join(CurrentMember current, UUID id) {
         Meeting meeting = visible(current, id);
-        if (!current.is(MemberRole.ADMIN) && !meeting.involves(current.memberId())) {
+        if (!current.is(MemberRole.ADMIN) && !involves(current, meeting)) {
             throw ApiException.forbidden("Seuls les participants entrent dans la salle.");
         }
         Instant now = clock.instant();
@@ -269,7 +281,7 @@ public class MeetingService {
         if (!livekit.configured()) {
             throw new ApiException(HttpStatus.SERVICE_UNAVAILABLE, "VIDEO_UNAVAILABLE", "La visio n'est pas encore configurée pour cette structure.");
         }
-        meeting.recordArrival(current.memberId(), now);
+        meeting.recordArrival(current.memberId(), current.organizationId(), now);
         People.Person me = people.of(Set.of(current.memberId())).get(current.memberId());
         String name = me == null ? "Participant" : (me.firstName() + " " + me.lastName()).strip();
         Duration validity = Duration.between(now, meeting.endsAt().plus(Meeting.JOIN_MARGIN)).plusHours(1);
@@ -285,11 +297,66 @@ public class MeetingService {
             throw ApiException.invalid("location", "LOCATION_REQUIRED", "Indiquez le lieu de la séance.");
         }
         meeting.plan(plan.title().strip(), blankToNull(plan.description()), plan.startsAt(), plan.durationMinutes(), plan.mode(), location);
+        Meeting.Audience audience = plan.audience() == null ? meeting.getAudience() : plan.audience();
+        if (audience == Meeting.Audience.COHORT && meeting.getCohortId() == null) {
+            throw ApiException.invalid("audience", "COHORT_REQUIRED", "Choisissez la cohorte invitée.");
+        }
+        if (audience == Meeting.Audience.PROJECT && meeting.getEnrollmentId() == null) {
+            throw ApiException.invalid("audience", "PROJECT_REQUIRED", "Choisissez le projet invité.");
+        }
+        meeting.openTo(audience);
+    }
+
+    /** Ses cohortes et ses participations en cours : pour les séances ouvertes à toute une cohorte ou un projet. */
+    private record Scope(Set<UUID> cohortIds, Set<UUID> enrollmentIds) {
+    }
+
+    private Scope scopeOf(CurrentMember current) {
+        if (current.is(MemberRole.FACILITATOR)) {
+            Set<UUID> cohortIds = cohorts.findAllByFacilitator(current.memberId()).stream().map(Cohort::getId).collect(Collectors.toSet());
+            Set<UUID> enrollmentIds = cohortIds.isEmpty() ? Set.of() : enrollments.findAllByCohortIdIn(cohortIds).stream()
+                    .map(Enrollment::getId).collect(Collectors.toSet());
+            return new Scope(cohortIds, enrollmentIds);
+        }
+        List<UUID> mine = projects.findAllByHolder(current.memberId()).stream().map(Project::getId).toList();
+        if (mine.isEmpty()) return new Scope(Set.of(), Set.of());
+        List<Enrollment> active = enrollments.findAllByProjectIdInOrderByStartedAt(mine).stream().filter(Enrollment::isActive).toList();
+        return new Scope(active.stream().map(Enrollment::getCohortId).collect(Collectors.toSet()),
+                active.stream().map(Enrollment::getId).collect(Collectors.toSet()));
+    }
+
+    private static Set<UUID> orNone(Set<UUID> ids) {
+        return ids.isEmpty() ? Set.of(new UUID(0, 0)) : ids;
+    }
+
+    /**
+     * Qui est attendu : l'animateur et les invités nommés ; pour une séance de cohorte, ses coachs et
+     * les porteurs de ses projets en cours ; pour une séance de projet, ses porteurs et ses coachs.
+     */
+    private Set<UUID> audienceOf(Meeting meeting) {
+        Set<UUID> ids = new HashSet<>(meeting.participantIds());
+        ids.add(meeting.getHostMemberId());
+        if (meeting.getAudience() == Meeting.Audience.COHORT && meeting.getCohortId() != null) {
+            cohorts.findById(meeting.getCohortId()).ifPresent(c -> ids.addAll(c.facilitatorIds()));
+            List<UUID> projectIds = enrollments.findAllByCohortIdOrderByStartedAt(meeting.getCohortId()).stream()
+                    .filter(Enrollment::isActive).map(Enrollment::getProjectId).toList();
+            projects.findAllById(projectIds).forEach(p -> ids.addAll(p.holderIds()));
+        } else if (meeting.getAudience() == Meeting.Audience.PROJECT && meeting.getEnrollmentId() != null) {
+            enrollments.findById(meeting.getEnrollmentId()).ifPresent(e -> {
+                projects.findById(e.getProjectId()).ifPresent(p -> ids.addAll(p.holderIds()));
+                cohorts.findById(e.getCohortId()).ifPresent(c -> ids.addAll(c.facilitatorIds()));
+            });
+        }
+        return ids;
+    }
+
+    private boolean involves(CurrentMember current, Meeting meeting) {
+        return audienceOf(meeting).contains(current.memberId());
     }
 
     private Meeting visible(CurrentMember current, UUID id) {
         Meeting meeting = meetings.findById(id).orElseThrow(ApiException::notFound);
-        if (current.is(MemberRole.ADMIN) || meeting.involves(current.memberId())) return meeting;
+        if (current.is(MemberRole.ADMIN) || involves(current, meeting)) return meeting;
         if (current.is(MemberRole.FACILITATOR) && meeting.getCohortId() != null
                 && cohorts.findById(meeting.getCohortId()).map(c -> cohortPolicy.canSee(current, c)).orElse(false)) {
             return meeting;
@@ -380,11 +447,10 @@ public class MeetingService {
 
     private List<View> views(CurrentMember current, List<Meeting> list) {
         if (list.isEmpty()) return List.of();
+        Map<UUID, Set<UUID>> audiences = new HashMap<>();
+        list.forEach(m -> audiences.put(m.getId(), audienceOf(m)));
         Set<UUID> memberIds = new HashSet<>();
-        list.forEach(m -> {
-            memberIds.add(m.getHostMemberId());
-            memberIds.addAll(m.participantIds());
-        });
+        audiences.values().forEach(memberIds::addAll);
         Map<UUID, People.Person> names = people.of(memberIds);
         Map<UUID, MemberRole> roles = members.findAllById(memberIds).stream().collect(Collectors.toMap(Member::getId, Member::getRole));
         Map<UUID, Cohort> cohortsById = cohorts.findAllById(ids(list, Meeting::getCohortId)).stream()
@@ -404,10 +470,18 @@ public class MeetingService {
             Enrollment enrollment = m.getEnrollmentId() == null ? null : enrollmentsById.get(m.getEnrollmentId());
             Project project = enrollment == null ? null : projectsById.get(enrollment.getProjectId());
             CohortActivity activity = m.getCohortActivityId() == null ? null : activitiesById.get(m.getCohortActivityId());
-            boolean canJoin = m.isJoinable(now) && (current.is(MemberRole.ADMIN) || m.involves(current.memberId()));
-            views.add(new View(m, names, roles, cohort, cohort == null ? null : programsById.get(cohort.getProgramId()),
+            Set<UUID> audience = audiences.get(m.getId());
+            boolean canEnter = m.getMode() == Meeting.Mode.ONLINE && (current.is(MemberRole.ADMIN) || audience.contains(current.memberId()));
+            boolean canJoin = canEnter && m.isJoinable(now);
+            Map<UUID, Meeting.Participant> rows = m.getParticipants().stream()
+                    .collect(Collectors.toMap(Meeting.Participant::memberId, Function.identity()));
+            List<Meeting.Participant> attendees = audience.stream()
+                    .filter(id -> !id.equals(m.getHostMemberId()))
+                    .map(id -> rows.getOrDefault(id, new Meeting.Participant(id, m.getOrganizationId(), null)))
+                    .toList();
+            views.add(new View(m, attendees, names, roles, cohort, cohort == null ? null : programsById.get(cohort.getProgramId()),
                     project == null ? null : project.getName(), activity == null ? null : activity.getTitle(),
-                    canManage(current, m), canJoin, now));
+                    canManage(current, m), canJoin, canEnter, now));
         }
         return views;
     }

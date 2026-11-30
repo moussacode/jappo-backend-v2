@@ -46,9 +46,9 @@ public class MeetingController {
 
     public record PlanRequest(@NotBlank @Size(max = 200) String title, @Size(max = 5000) String description,
                               @NotNull Instant startsAt, @NotNull @Min(5) @Max(480) Integer durationMinutes,
-                              @NotNull Meeting.Mode mode, @Size(max = 255) String location) {
+                              @NotNull Meeting.Mode mode, @Size(max = 255) String location, Meeting.Audience audience) {
         MeetingService.Plan plan() {
-            return new MeetingService.Plan(title, description, startsAt, durationMinutes, mode, location);
+            return new MeetingService.Plan(title, description, startsAt, durationMinutes, mode, location, audience);
         }
     }
 
@@ -76,9 +76,10 @@ public class MeetingController {
     }
 
     public record MeetingResponse(UUID id, String title, String description, Instant startsAt, Instant endsAt, int durationMinutes,
-                                  Meeting.Mode mode, String location, Meeting.Status status, PersonRef host,
+                                  Meeting.Mode mode, String location, Meeting.Audience audience, Meeting.Status status, PersonRef host,
                                   List<ParticipantResponse> participants, Context context, String summary,
-                                  Instant cancelledAt, Instant joinOpensAt, boolean canManage, boolean canJoin) {
+                                  Instant cancelledAt, Instant joinOpensAt, boolean canManage, boolean canJoin,
+                                  boolean canEnter) {
     }
 
     public record CandidateResponse(UUID memberId, String firstName, String lastName, MemberRole role, String projectName) {
@@ -193,7 +194,7 @@ public class MeetingController {
     static MeetingResponse response(View v) {
         Meeting m = v.meeting();
         People.Person host = v.people().get(m.getHostMemberId());
-        List<ParticipantResponse> participants = m.getParticipants().stream()
+        List<ParticipantResponse> participants = v.attendees().stream()
                 .map(p -> {
                     People.Person person = v.people().get(p.memberId());
                     return new ParticipantResponse(p.memberId(), person == null ? "Ancien" : person.firstName(),
@@ -206,11 +207,11 @@ public class MeetingController {
                 v.program() == null ? null : v.program().getId(), v.program() == null ? null : v.program().getTitle(),
                 m.getEnrollmentId(), v.projectName(), m.getCohortActivityId(), v.activityTitle());
         return new MeetingResponse(m.getId(), m.getTitle(), m.getDescription(), m.getStartsAt(), m.endsAt(), m.getDurationMinutes(),
-                m.getMode(), m.getLocation(), m.status(v.now()),
+                m.getMode(), m.getLocation(), m.getAudience(), m.status(v.now()),
                 new PersonRef(m.getHostMemberId(), host == null ? "Ancien" : host.firstName(), host == null ? "membre" : host.lastName(),
                         v.roles().get(m.getHostMemberId())),
                 participants, context, m.getSummary(), m.getCancelledAt(),
                 m.getMode() == Meeting.Mode.ONLINE ? m.getStartsAt().minus(Meeting.JOIN_MARGIN) : null,
-                v.canManage(), v.canJoin());
+                v.canManage(), v.canJoin(), v.canEnter());
     }
 }
