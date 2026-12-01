@@ -2,6 +2,7 @@ package sn.jappo.assistant.app;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 import tools.jackson.databind.JsonNode;
@@ -15,11 +16,13 @@ import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Consumer;
 import java.util.stream.Stream;
 
@@ -27,6 +30,10 @@ import java.util.stream.Stream;
  * Appel d'un modèle compatible OpenAI (OpenRouter par défaut), réponse en flux continu (SSE) : le
  * texte est transmis dès qu'il arrive ; les appels d'outils (actions proposées par l'agent) sont
  * réassemblés à partir de leurs morceaux. Les « pensées » de certains modèles sont ignorées.
+ *
+ * <p>Un fournisseur de secours peut être configuré (Groq par exemple) : si le principal refuse
+ * (quota atteint, surcharge, panne) avant d'avoir écrit quoi que ce soit, la même demande part chez
+ * le secours. Un fournisseur qui a répondu « quota atteint » est mis de côté quelques minutes.
  */
 @Component
 public class LlmClient {
@@ -63,27 +70,65 @@ public class LlmClient {
     private static final Logger LOG = LoggerFactory.getLogger(LlmClient.class);
     private static final JsonMapper JSON = JsonMapper.builder().build();
 
-    private final String baseUrl;
-    private final String apiKey;
-    private final String model;
+    /** Un fournisseur compatible OpenAI. */
+    private record Provider(String baseUrl, String apiKey, String model) {
+        static Provider of(String baseUrl, String apiKey, String model) {
+            return new Provider(baseUrl.strip().replaceAll("/+$", ""), apiKey.strip(), model.strip());
+        }
+
+        boolean configured() {
+            return !baseUrl.isEmpty() && !apiKey.isEmpty() && !model.isEmpty();
+        }
+
+        boolean openRouter() {
+            return baseUrl.contains("openrouter.ai");
+        }
+
+        String host() {
+            return URI.create(baseUrl).getHost();
+        }
+    }
+
+    /** Le fournisseur a refusé avant d'écrire quoi que ce soit : on peut essayer le suivant. */
+    private static final class Refused extends RuntimeException {
+        final boolean quota;
+
+        Refused(String message, boolean quota) {
+            super(message, null, false, false);
+            this.quota = quota;
+        }
+    }
+
+    private static final Duration PAUSE_AFTER_QUOTA = Duration.ofMinutes(5);
+
+    private final List<Provider> providers;
     private final boolean reasoning;
+    private final Map<Provider, Instant> pausedUntil = new ConcurrentHashMap<>();
     private final HttpClient http = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(10)).build();
 
+    @Autowired
     public LlmClient(@Value("${app.ai.base-url:https://openrouter.ai/api/v1}") String baseUrl,
                      @Value("${app.ai.api-key:}") String apiKey, @Value("${app.ai.model:}") String model,
-                     @Value("${app.ai.reasoning:false}") boolean reasoning) {
-        this.baseUrl = baseUrl.strip().replaceAll("/+$", "");
-        this.apiKey = apiKey.strip();
-        this.model = model.strip();
+                     @Value("${app.ai.reasoning:false}") boolean reasoning,
+                     @Value("${app.ai.fallback.base-url:}") String fallbackBaseUrl,
+                     @Value("${app.ai.fallback.api-key:}") String fallbackApiKey,
+                     @Value("${app.ai.fallback.model:}") String fallbackModel) {
+        this.providers = Stream.of(Provider.of(baseUrl, apiKey, model), Provider.of(fallbackBaseUrl, fallbackApiKey, fallbackModel))
+                .filter(Provider::configured).toList();
         this.reasoning = reasoning;
+        if (providers.size() > 1) LOG.info("Assistant : fournisseur de secours prêt ({})", providers.get(1).host());
+    }
+
+    public LlmClient(String baseUrl, String apiKey, String model, boolean reasoning) {
+        this(baseUrl, apiKey, model, reasoning, "", "", "");
     }
 
     public boolean configured() {
-        return !apiKey.isEmpty() && !model.isEmpty();
+        return !providers.isEmpty();
     }
 
     public String model() {
-        return model;
+        return providers.isEmpty() ? "" : providers.get(0).model();
     }
 
     /** Sans outil : renvoie la réponse complète, {@code onDelta} reçoit le texte au fil de l'eau. */
@@ -94,13 +139,34 @@ public class LlmClient {
     /** Un tour de conversation, avec les outils proposés au modèle ({@code tools} au format OpenAI). */
     public Turn turn(List<Message> messages, List<ObjectNode> tools, double temperature, Consumer<String> onDelta) {
         if (!configured()) throw new Unavailable("L'assistant n'est pas encore configuré pour cette structure.");
+        Instant now = Instant.now();
+        List<Provider> order = new ArrayList<>(providers.stream().filter(p -> !pausedUntil.getOrDefault(p, Instant.MIN).isAfter(now)).toList());
+        if (order.isEmpty()) order.addAll(providers); // tous en pause : on retente quand même
+        Refused last = null;
+        for (Provider provider : order) {
+            try {
+                Turn turn = call(provider, messages, tools, temperature, onDelta);
+                pausedUntil.remove(provider);
+                return turn;
+            } catch (Refused e) {
+                last = e;
+                if (e.quota) pausedUntil.put(provider, Instant.now().plus(PAUSE_AFTER_QUOTA));
+                if (order.size() > 1) LOG.warn("Assistant : {} indisponible, essai du fournisseur suivant", provider.host());
+            }
+        }
+        throw new Unavailable(last.quota && providers.size() == 1
+                ? "Le quota de l'assistant est atteint pour le moment. Réessayez plus tard."
+                : last.getMessage());
+    }
+
+    private Turn call(Provider provider, List<Message> messages, List<ObjectNode> tools, double temperature, Consumer<String> onDelta) {
         ObjectNode body = JSON.createObjectNode();
-        body.put("model", model);
+        body.put("model", provider.model());
         body.put("stream", true);
         body.put("temperature", temperature);
         body.put("max_tokens", 1800);
         // Sans « pensée » préalable : le premier mot arrive en moins d'une seconde (OpenRouter)
-        if (!reasoning) body.putObject("reasoning").put("enabled", false);
+        if (!reasoning && provider.openRouter()) body.putObject("reasoning").put("enabled", false);
         ArrayNode list = body.putArray("messages");
         for (Message m : messages) {
             ObjectNode node = list.addObject().put("role", m.role());
@@ -118,9 +184,9 @@ public class LlmClient {
             ArrayNode toolList = body.putArray("tools");
             tools.forEach(toolList::add);
         }
-        HttpRequest request = HttpRequest.newBuilder(URI.create(baseUrl + "/chat/completions"))
+        HttpRequest request = HttpRequest.newBuilder(URI.create(provider.baseUrl() + "/chat/completions"))
                 .timeout(Duration.ofSeconds(120))
-                .header("Authorization", "Bearer " + apiKey)
+                .header("Authorization", "Bearer " + provider.apiKey())
                 .header("Content-Type", "application/json")
                 .header("Accept", "text/event-stream")
                 .header("X-Title", "JAPPO")
@@ -130,18 +196,19 @@ public class LlmClient {
         try {
             response = http.send(request, HttpResponse.BodyHandlers.ofLines());
         } catch (IOException e) {
-            LOG.warn("Assistant : appel du modèle impossible : {}", e.getMessage());
-            throw new Unavailable("L'assistant est injoignable pour le moment. Réessayez dans un instant.");
+            LOG.warn("Assistant : appel de {} impossible : {}", provider.host(), e.getMessage());
+            throw new Refused("L'assistant est injoignable pour le moment. Réessayez dans un instant.", false);
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
             throw new Unavailable("La réponse a été interrompue.");
         }
         if (response.statusCode() != 200) {
             String detail = response.body().limit(20).reduce("", (a, b) -> a + b);
-            LOG.warn("Assistant : le modèle a répondu {} : {}", response.statusCode(), detail.length() > 300 ? detail.substring(0, 300) : detail);
-            throw new Unavailable(response.statusCode() == 429
+            LOG.warn("Assistant : {} a répondu {} : {}", provider.host(), response.statusCode(), detail.length() > 300 ? detail.substring(0, 300) : detail);
+            boolean quota = response.statusCode() == 429;
+            throw new Refused(quota
                     ? "L'assistant est très sollicité. Réessayez dans une minute."
-                    : "L'assistant ne peut pas répondre pour le moment. Réessayez dans un instant.");
+                    : "L'assistant ne peut pas répondre pour le moment. Réessayez dans un instant.", quota);
         }
         StringBuilder full = new StringBuilder();
         Map<Integer, String[]> calls = new TreeMap<>(); // index → {id, name, arguments}
@@ -160,7 +227,7 @@ public class LlmClient {
             if (chunk.has("error")) {
                 LOG.warn("Assistant : erreur pendant la réponse : {}", chunk.get("error"));
                 if (full.isEmpty() && calls.isEmpty()) {
-                    throw new Unavailable("L'assistant ne peut pas répondre pour le moment. Réessayez dans un instant.");
+                    throw new Refused("L'assistant ne peut pas répondre pour le moment. Réessayez dans un instant.", false);
                 }
                 break;
             }
