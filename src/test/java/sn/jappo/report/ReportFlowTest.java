@@ -21,6 +21,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 /** Rapports et exports pour les bailleurs (docs/api.md, § 8.14). */
 class ReportFlowTest extends IntegrationTest {
 
+    @org.springframework.beans.factory.annotation.Autowired
+    private sn.jappo.support.TestConfig.FakeLlm llm;
+
     private Account admin;
     private Account coach;
     private Account otherCoach;
@@ -95,6 +98,23 @@ class ReportFlowTest extends IntegrationTest {
         assertThat(text).startsWith("﻿Cohorte;Projet;Porteurs;");
         assertThat(text).contains("Cohorte A;AgriFresh;Fatou Nom;");
         perform(getRequest(org(coach, "/cohorts/" + cohortA + "/report/export?format=pdf")), coach.accessToken(), null, 422);
+
+        // La synthèse rédigée : l'assistant ne reçoit que les chiffres du rapport
+        MvcResult narrative = mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders
+                        .post(org(coach, "/cohorts/" + cohortA + "/report/narrative"))
+                        .header("Authorization", "Bearer " + coach.accessToken()))
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.request().asyncStarted()).andReturn();
+        narrative.getAsyncResult(10_000);
+        assertThat(narrative.getResponse().getContentAsString(StandardCharsets.UTF_8)).contains("event:delta", "event:done");
+        String data = llm.lastPrompt.get(1).content();
+        assertThat(data).contains("Projets suivis : 2", "AgriFresh", "Atelier pitch", "taux de présence 50 %");
+        // Relue, elle part dans le classeur, en première feuille
+        MvcResult withText = perform(postRequest(org(coach, "/cohorts/" + cohortA + "/report/export")), coach.accessToken(),
+                "{\"format\":\"xlsx\",\"narrative\":\"Périmètre : deux projets suivis.\\n\\nAccompagnement : une séance.\"}", 200);
+        Map<String, String> book = unzip(withText.getResponse().getContentAsByteArray());
+        assertThat(book.get("xl/workbook.xml")).contains("Synthèse rédigée");
+        assertThat(book.get("xl/worksheets/sheet1.xml")).contains("Périmètre : deux projets suivis.", "Accompagnement : une séance.");
+        assertThat(book).containsKey("xl/worksheets/sheet5.xml");
     }
 
     @Test

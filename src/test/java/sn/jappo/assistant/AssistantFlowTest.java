@@ -94,6 +94,53 @@ class AssistantFlowTest extends IntegrationTest {
                 "{\"message\":\"Et celle-ci ?\",\"cohortId\":\"" + cohortB + "\"}", 404);
     }
 
+    @Test
+    void l_agent_propose_des_actions_que_la_personne_confirme() throws Exception {
+        String start = java.time.LocalDateTime.ofInstant(clock.instant().plus(java.time.Duration.ofDays(3)), ZoneId.of("Africa/Dakar"))
+                .withHour(10).withMinute(0).toString().substring(0, 16);
+        llm.nextCalls = java.util.List.of(
+                new sn.jappo.assistant.app.LlmClient.ToolCall("c1", "planifier_seance",
+                        "{\"titre\":\"Atelier pitch\",\"debut\":\"" + start + "\",\"duree_minutes\":90,\"cohorte_id\":\"" + cohortA + "\"}"),
+                new sn.jappo.assistant.app.LlmClient.ToolCall("c2", "inviter_entrepreneur",
+                        "{\"email\":\"nouvelle@exemple.sn\",\"cohorte_id\":\"" + cohortA + "\",\"nom_du_projet\":\"Sunu Lait\"}"),
+                new sn.jappo.assistant.app.LlmClient.ToolCall("c3", "planifier_seance", "{\"titre\":\"Sans date\"}"));
+        String sse = ask(coach, "{\"message\":\"Planifie l'atelier pitch et invite Khady\"}");
+        assertThat(sse).contains("event:action");
+        // Les tools sont proposés au coach ; une proposition invalide revient au modèle avec la raison
+        assertThat(llm.toolResults).anyMatch(r -> r.contains("en attente de confirmation"));
+        assertThat(llm.toolResults).anyMatch(r -> r.contains("debut"));
+
+        JsonNode conversations = json(perform(getRequest(org(coach, "/assistant/conversations")), coach.accessToken(), null, 200));
+        String conversation = conversations.get("items").get(0).get("id").asString();
+        JsonNode messages = json(perform(getRequest(org(coach, "/assistant/conversations/" + conversation)), coach.accessToken(), null, 200));
+        JsonNode actions = messages.get("items").get(1).get("actions");
+        assertThat(actions).hasSize(2);
+        assertThat(actions.get(0).get("title").asString()).isEqualTo("Planifier « Atelier pitch »");
+        assertThat(actions.get(0).get("status").asString()).isEqualTo("PENDING");
+        assertThat(actions.get(0).get("lines").get(2).asString()).contains("toute la cohorte Cohorte A");
+
+        // Confirmer : la séance existe vraiment ; refuser : rien n'est fait ; une action ne se confirme qu'une fois
+        JsonNode done = json(perform(postRequest(org(coach, "/assistant/actions/" + actions.get(0).get("id").asString() + "/confirm")),
+                coach.accessToken(), null, 200));
+        assertThat(done.get("status").asString()).isEqualTo("CONFIRMED");
+        assertThat(done.get("link").asString()).startsWith("seance:");
+        JsonNode meeting = json(perform(getRequest(org(coach, "/meetings/" + done.get("link").asString().substring(7))), coach.accessToken(), null, 200));
+        assertThat(meeting.get("title").asString()).isEqualTo("Atelier pitch");
+        assertThat(meeting.get("audience").asString()).isEqualTo("COHORT");
+        perform(postRequest(org(coach, "/assistant/actions/" + actions.get(0).get("id").asString() + "/confirm")), coach.accessToken(), null, 409);
+        assertThat(json(perform(postRequest(org(coach, "/assistant/actions/" + actions.get(1).get("id").asString() + "/reject")),
+                coach.accessToken(), null, 200)).get("status").asString()).isEqualTo("REJECTED");
+        // Les actions d'une autre personne : introuvables
+        perform(postRequest(org(fatou, "/assistant/actions/" + actions.get(1).get("id").asString() + "/confirm")), fatou.accessToken(), null, 404);
+
+        // L'entrepreneur n'a pas les outils de l'équipe : la proposition est refusée, rien n'est en attente
+        llm.toolResults.clear();
+        llm.nextCalls = java.util.List.of(new sn.jappo.assistant.app.LlmClient.ToolCall("c4", "planifier_seance",
+                "{\"titre\":\"Moi aussi\",\"debut\":\"" + start + "\"}"));
+        assertThat(ask(fatou, "{\"message\":\"Planifie une séance\"}")).doesNotContain("event:action");
+        assertThat(llm.toolResults).anyMatch(r -> r.contains("non permise"));
+    }
+
     /** Pose une question et attend la fin de la réponse en flux continu. */
     private String ask(Account who, String body) throws Exception {
         MvcResult started = mvc.perform(post(org(who, "/assistant/chat"))

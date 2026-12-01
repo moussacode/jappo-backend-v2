@@ -39,9 +39,13 @@ public final class Xlsx {
     public record Bold(String text) {
     }
 
+    /** Un paragraphe : le texte revient à la ligne dans la largeur de la colonne. */
+    public record Paragraph(String text) {
+    }
+
     private static final LocalDate EXCEL_EPOCH = LocalDate.of(1899, 12, 30);
     // Styles : 0 normal, 1 en-tête, 2 date, 3 pourcentage, 4 texte à la ligne
-    private static final int HEADER = 1, DATE = 2, PERCENT = 3, BOLD = 4;
+    private static final int HEADER = 1, DATE = 2, PERCENT = 3, BOLD = 4, WRAP = 5;
 
     private Xlsx() {
     }
@@ -129,12 +133,13 @@ public final class Xlsx {
             <fill><patternFill patternType="solid"><fgColor rgb="FFF2F2F2"/><bgColor indexed="64"/></patternFill></fill></fills>\
             <borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders>\
             <cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>\
-            <cellXfs count="5">\
+            <cellXfs count="6">\
             <xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>\
             <xf numFmtId="0" fontId="1" fillId="2" borderId="0" xfId="0" applyFont="1" applyFill="1"/>\
             <xf numFmtId="164" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/>\
             <xf numFmtId="9" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/>\
             <xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1"/>\
+            <xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0" applyAlignment="1"><alignment wrapText="1" vertical="top"/></xf>\
             </cellXfs>\
             <cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles>\
             </styleSheet>""";
@@ -181,6 +186,7 @@ public final class Xlsx {
         switch (value) {
             case null -> { }
             case Bold b -> text(s, c, r, b.text(), BOLD);
+            case Paragraph p -> text(s, c, r, p.text(), WRAP);
             case Percent p -> s.append("<c r=\"").append(column(c)).append(r).append("\" s=\"").append(PERCENT).append("\"><v>")
                     .append(p.value() / 100.0).append("</v></c>");
             case Number n -> s.append("<c r=\"").append(column(c)).append(r).append("\"><v>").append(n).append("</v></c>");

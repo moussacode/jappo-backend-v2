@@ -56,12 +56,24 @@ public class TestConfig {
             super("http://llm.test", "test", "modele-test", false);
         }
 
+        /** Appels d'outils à renvoyer au prochain tour (une fois), pour tester l'agent. */
+        public volatile java.util.List<ToolCall> nextCalls = java.util.List.of();
+        /** Ce que l'agent a reçu en retour de ses outils (résultats ou erreurs). */
+        public final java.util.List<String> toolResults = new java.util.concurrent.CopyOnWriteArrayList<>();
+
         @Override
-        public String stream(java.util.List<Message> messages, double temperature, java.util.function.Consumer<String> onDelta) {
+        public Turn turn(java.util.List<Message> messages, java.util.List<tools.jackson.databind.node.ObjectNode> tools, double temperature,
+                         java.util.function.Consumer<String> onDelta) {
             lastPrompt = java.util.List.copyOf(messages);
+            messages.stream().filter(m -> "tool".equals(m.role())).forEach(m -> toolResults.add(m.content()));
+            if (!nextCalls.isEmpty() && !tools.isEmpty()) {
+                java.util.List<ToolCall> calls = nextCalls;
+                nextCalls = java.util.List.of();
+                return new Turn("", calls);
+            }
             String[] parts = {"Bonjour, ", "voici une ", "réponse."};
             for (String part : parts) onDelta.accept(part);
-            return String.join("", parts);
+            return new Turn(String.join("", parts), java.util.List.of());
         }
     }
 

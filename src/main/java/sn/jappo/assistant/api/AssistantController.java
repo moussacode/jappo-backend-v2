@@ -52,7 +52,7 @@ public class AssistantController {
         }
     }
 
-    public record MessageResponse(UUID id, AiMessage.Role role, String content, Instant createdAt) {
+    public record MessageResponse(UUID id, AiMessage.Role role, String content, Instant createdAt, List<AssistantService.ActionView> actions) {
     }
 
     private static final Logger LOG = LoggerFactory.getLogger(AssistantController.class);
@@ -67,7 +67,7 @@ public class AssistantController {
     }
 
     @Operation(summary = "Poser une question", description = "Réponse en flux continu (text/event-stream) : `start` (conversation, "
-            + "étiquette du contexte), des `delta` (morceaux de texte), puis `done` ou `error`. Contexte facultatif : `enrollmentId` ou `projectId`, "
+            + "étiquette du contexte), des `delta` (morceaux de texte), des `action` (actions proposées, à confirmer), puis `done` ou `error`. Contexte facultatif : `enrollmentId` ou `projectId`, "
             + "`activityId` (activité de cohorte), `cohortId`. `mode` : CHAT, EXPLAIN, SUMMARY, FEEDBACK, SESSION (les deux derniers : "
             + "équipe seulement).")
     @Authorize(Action.ASSISTANT)
@@ -80,7 +80,8 @@ public class AssistantController {
             try {
                 send(emitter, "start", Map.of("conversationId", prepared.conversationId(), "title", prepared.title(),
                         "label", prepared.label() == null ? "" : prepared.label()));
-                UUID messageId = assistant.answer(prepared, delta -> send(emitter, "delta", Map.of("text", delta)));
+                UUID messageId = assistant.answer(prepared, delta -> send(emitter, "delta", Map.of("text", delta)),
+                        action -> send(emitter, "action", action));
                 send(emitter, "done", Map.of("conversationId", prepared.conversationId(), "messageId", messageId));
                 emitter.complete();
             } catch (LlmClient.Unavailable e) {
@@ -111,7 +112,23 @@ public class AssistantController {
     @GetMapping("/assistant/conversations/{conversationId}")
     public Map<String, List<MessageResponse>> messages(@PathVariable UUID orgId, @PathVariable UUID conversationId) {
         return Map.of("items", assistant.messages(CurrentMember.require(), conversationId).stream()
-                .map(m -> new MessageResponse(m.getId(), m.getRole(), m.getContent(), m.getCreatedAt())).toList());
+                .map(v -> new MessageResponse(v.message().getId(), v.message().getRole(), v.message().getContent(), v.message().getCreatedAt(),
+                        v.actions())).toList());
+    }
+
+    @Operation(summary = "Confirmer une action proposée", description = "Elle s'exécute avec les droits normaux de la personne ; en cas "
+            + "d'échec, le statut est FAILED avec la raison. Expirée ou déjà traitée : 409.")
+    @Authorize(Action.ASSISTANT)
+    @PostMapping("/assistant/actions/{actionId}/confirm")
+    public AssistantService.ActionView confirm(@PathVariable UUID orgId, @PathVariable UUID actionId) {
+        return assistant.confirm(CurrentMember.require(), actionId);
+    }
+
+    @Operation(summary = "Refuser une action proposée")
+    @Authorize(Action.ASSISTANT)
+    @PostMapping("/assistant/actions/{actionId}/reject")
+    public AssistantService.ActionView reject(@PathVariable UUID orgId, @PathVariable UUID actionId) {
+        return assistant.reject(CurrentMember.require(), actionId);
     }
 
     @Operation(summary = "Supprimer une conversation")

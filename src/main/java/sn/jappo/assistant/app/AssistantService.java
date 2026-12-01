@@ -7,18 +7,28 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
 import sn.jappo.assistant.domain.AiConversation;
 import sn.jappo.assistant.domain.AiMessage;
+import sn.jappo.assistant.domain.AiPendingAction;
 import sn.jappo.assistant.domain.AssistantRepositories.ConversationRepository;
 import sn.jappo.assistant.domain.AssistantRepositories.MessageRepository;
+import sn.jappo.assistant.domain.AssistantRepositories.PendingActionRepository;
 import sn.jappo.organization.domain.MemberRole;
 import sn.jappo.shared.error.ApiException;
 import sn.jappo.shared.ratelimit.RateLimiter;
 import sn.jappo.shared.security.CurrentMember;
 import sn.jappo.shared.tenant.TenantContext;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
+import tools.jackson.databind.node.ObjectNode;
 
 import java.time.Clock;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import java.util.function.Consumer;
 
@@ -37,25 +47,45 @@ public class AssistantService {
     }
 
     /** Tout ce qu'il faut pour répondre, préparé dans la requête (droits, contexte, historique). */
-    public record Prepared(UUID organizationId, UUID conversationId, String title, String label, List<LlmClient.Message> messages,
-                           double temperature) {
+    public record Prepared(CurrentMember current, UUID conversationId, String title, String label, List<LlmClient.Message> messages,
+                           double temperature, boolean agent) {
+        public UUID organizationId() {
+            return current.organizationId();
+        }
+    }
+
+    /** Une action proposée, telle que l'écran la montre (avec son résultat une fois traitée). */
+    public record ActionView(UUID id, String type, String title, List<String> lines, AiPendingAction.Status status, Instant expiresAt,
+                             String result, String link, String error) {
+    }
+
+    /** Un message et les actions qu'il propose. */
+    public record MessageView(AiMessage message, List<ActionView> actions) {
     }
 
     private static final int HISTORY = 16;
+    /** Tours de l'agent pour une question : de quoi proposer plusieurs actions et les corriger. */
+    private static final int ROUNDS = 5;
+    private static final JsonMapper JSON = JsonMapper.builder().build();
 
     private final ConversationRepository conversations;
     private final MessageRepository messages;
+    private final PendingActionRepository pendingActions;
     private final AssistantContext context;
+    private final AgentActions actions;
     private final LlmClient llm;
     private final RateLimiter rateLimiter;
     private final TransactionTemplate transaction;
     private final Clock clock;
 
-    public AssistantService(ConversationRepository conversations, MessageRepository messages, AssistantContext context, LlmClient llm,
-                            RateLimiter rateLimiter, PlatformTransactionManager transactionManager, Clock clock) {
+    public AssistantService(ConversationRepository conversations, MessageRepository messages, PendingActionRepository pendingActions,
+                            AssistantContext context, AgentActions actions, LlmClient llm, RateLimiter rateLimiter,
+                            PlatformTransactionManager transactionManager, Clock clock) {
         this.conversations = conversations;
         this.messages = messages;
+        this.pendingActions = pendingActions;
         this.context = context;
+        this.actions = actions;
         this.llm = llm;
         this.rateLimiter = rateLimiter;
         this.transaction = new TransactionTemplate(transactionManager);
@@ -70,15 +100,75 @@ public class AssistantService {
     }
 
     @Transactional(readOnly = true)
-    public List<AiMessage> messages(CurrentMember current, UUID conversationId) {
-        return messages.findAllByConversationIdOrderByCreatedAt(mine(current, conversationId).getId());
+    public List<MessageView> messages(CurrentMember current, UUID conversationId) {
+        List<AiMessage> list = messages.findAllByConversationIdOrderByCreatedAt(mine(current, conversationId).getId());
+        Map<UUID, List<ActionView>> byMessage = new HashMap<>();
+        for (AiPendingAction a : pendingActions.findAllByMessageIdInOrderByCreatedAt(list.stream().map(AiMessage::getId).toList())) {
+            byMessage.computeIfAbsent(a.getMessageId(), k -> new ArrayList<>()).add(view(a));
+        }
+        return list.stream().map(m -> new MessageView(m, byMessage.getOrDefault(m.getId(), List.of()))).toList();
     }
 
     @Transactional
     public void delete(CurrentMember current, UUID conversationId) {
         AiConversation conversation = mine(current, conversationId);
-        messages.deleteAll(messages.findAllByConversationIdOrderByCreatedAt(conversation.getId()));
+        List<AiMessage> list = messages.findAllByConversationIdOrderByCreatedAt(conversation.getId());
+        pendingActions.deleteAll(pendingActions.findAllByMessageIdInOrderByCreatedAt(list.stream().map(AiMessage::getId).toList()));
+        messages.deleteAll(list);
         conversations.delete(conversation);
+    }
+
+    // ------------------------------------------------------------------ actions proposées
+
+    /** Confirmer : l'action s'exécute avec les droits normaux de la personne. Échec : expliqué, rien n'est fait. */
+    public ActionView confirm(CurrentMember current, UUID actionId) {
+        AiPendingAction found = transaction.execute(status -> ownAction(current, actionId));
+        if (!found.isOpen(clock.instant())) {
+            throw ApiException.conflict("ACTION_CLOSED", found.getStatus() == AiPendingAction.Status.PENDING
+                    ? "Cette proposition a expiré : redemandez-la à l'assistant." : "Cette action a déjà été traitée.");
+        }
+        ObjectNode payload = (ObjectNode) JSON.readTree(found.getPayload());
+        try {
+            return transaction.execute(status -> {
+                AgentActions.Result result = actions.execute(current, found.getType(), payload.path("args"));
+                payload.put("result", result.summary());
+                if (result.link() != null) payload.put("link", result.link());
+                AiPendingAction action = pendingActions.findById(actionId).orElseThrow(ApiException::notFound);
+                action.confirmed(current.memberId(), clock.instant(), JSON.writeValueAsString(payload));
+                pendingActions.flush();
+                return view(action);
+            });
+        } catch (ApiException | AgentActions.Invalid e) {
+            return transaction.execute(status -> {
+                AiPendingAction action = pendingActions.findById(actionId).orElseThrow(ApiException::notFound);
+                action.failed(current.memberId(), clock.instant(), e.getMessage());
+                return view(action);
+            });
+        }
+    }
+
+    @Transactional
+    public ActionView reject(CurrentMember current, UUID actionId) {
+        AiPendingAction action = ownAction(current, actionId);
+        if (action.getStatus() != AiPendingAction.Status.PENDING) throw ApiException.conflict("ACTION_CLOSED", "Cette action a déjà été traitée.");
+        action.rejected(current.memberId(), clock.instant());
+        return view(action);
+    }
+
+    private AiPendingAction ownAction(CurrentMember current, UUID actionId) {
+        AiPendingAction action = pendingActions.findById(actionId).orElseThrow(ApiException::notFound);
+        AiMessage message = messages.findById(action.getMessageId()).orElseThrow(ApiException::notFound);
+        mine(current, message.getConversationId());
+        return action;
+    }
+
+    private static ActionView view(AiPendingAction a) {
+        JsonNode p = JSON.readTree(a.getPayload());
+        List<String> lines = new ArrayList<>();
+        p.path("lines").forEach(l -> lines.add(l.asString()));
+        return new ActionView(a.getId(), a.getType(), p.path("title").asString(""), lines, a.getStatus(), a.getExpiresAt(),
+                p.path("result").isString() ? p.path("result").asString() : null, p.path("link").isString() ? p.path("link").asString() : null,
+                a.getErrorMessage());
     }
 
     // ------------------------------------------------------------------ répondre
@@ -110,25 +200,104 @@ public class AssistantService {
         messages.save(new AiMessage(conversation.getId(), AiMessage.Role.USER, question, null));
         conversations.flush();
 
+        // Agent (actions proposées) pour les questions libres ; les aides ciblées répondent seulement
+        boolean agent = mode == Mode.CHAT;
         List<LlmClient.Message> prompt = new ArrayList<>();
-        prompt.add(new LlmClient.Message("system", (entrepreneur ? TUTOR : TEAM) + modeHint(mode)
-                + "\n\n==================== CONTEXTE JAPPO ====================\n" + built.text()));
+        prompt.add(new LlmClient.Message("system", (entrepreneur ? TUTOR : TEAM) + (agent ? (entrepreneur ? AGENT_TUTOR : AGENT_TEAM) : "")
+                + modeHint(mode) + "\n\n==================== CONTEXTE JAPPO ====================\n" + built.text()));
         for (AiMessage m : history.subList(Math.max(0, history.size() - HISTORY), history.size())) {
+            if (m.getContent().isBlank()) continue;
             prompt.add(new LlmClient.Message(m.getRole() == AiMessage.Role.USER ? "user" : "assistant", m.getContent()));
         }
         prompt.add(new LlmClient.Message("user", question));
-        return new Prepared(current.organizationId(), conversation.getId(), conversation.getTitle(), built.label(), prompt,
-                mode == Mode.FEEDBACK || mode == Mode.SUMMARY ? 0.3 : 0.6);
+        return new Prepared(current, conversation.getId(), conversation.getTitle(), built.label(), prompt,
+                mode == Mode.FEEDBACK || mode == Mode.SUMMARY || agent ? 0.3 : 0.6, agent);
     }
 
-    /** Hors de la requête (flux continu) : la réponse arrive morceau par morceau, puis elle est enregistrée. */
-    public UUID answer(Prepared prepared, Consumer<String> onDelta) {
-        String reply = clean(llm.stream(prepared.messages(), prepared.temperature(), onDelta));
-        return TenantContext.callAs(prepared.organizationId(), () -> transaction.execute(status -> {
-            AiMessage saved = messages.save(new AiMessage(prepared.conversationId(), AiMessage.Role.ASSISTANT, reply, llm.model()));
+    /**
+     * Hors de la requête (flux continu) : le texte arrive morceau par morceau. En mode agent, le modèle
+     * peut appeler des outils : chaque appel est vérifié et devient une action proposée (montrée par
+     * {@code onAction}, à confirmer) ; le modèle en reçoit le résultat et peut en proposer d'autres.
+     */
+    public UUID answer(Prepared prepared, Consumer<String> onDelta, Consumer<ActionView> onAction) {
+        UUID messageId = inTenant(prepared, () -> messages.save(new AiMessage(prepared.conversationId(), AiMessage.Role.ASSISTANT, "",
+                llm.model())).getId());
+        List<LlmClient.Message> conversation = new ArrayList<>(prepared.messages());
+        List<ObjectNode> tools = prepared.agent() ? inTenant(prepared, () -> actions.tools(prepared.current())) : List.of();
+        StringBuilder reply = new StringBuilder();
+        Set<String> proposed = new HashSet<>();
+        int count = 0;
+        for (int round = 0; round < ROUNDS; round++) {
+            if (round > 0 && !reply.isEmpty() && !reply.toString().endsWith("\n")) {
+                reply.append("\n\n");
+                onDelta.accept("\n\n");
+            }
+            LlmClient.Turn turn = llm.turn(conversation, tools, prepared.temperature(), delta -> {
+                reply.append(delta);
+                onDelta.accept(delta);
+            });
+            if (turn.toolCalls().isEmpty()) break;
+            conversation.add(new LlmClient.Message("assistant", turn.content(), turn.toolCalls(), null));
+            for (LlmClient.ToolCall call : turn.toolCalls()) {
+                String outcome;
+                if (!proposed.add(call.name() + call.arguments())) {
+                    outcome = "{\"statut\":\"déjà proposée plus haut\"}";
+                } else {
+                    try {
+                        ActionView view = inTenant(prepared, () -> propose(prepared.current(), messageId, call));
+                        onAction.accept(view);
+                        count++;
+                        outcome = JSON.writeValueAsString(Map.of("statut", "proposée, en attente de confirmation par la personne",
+                                "apercu", view.title()));
+                    } catch (AgentActions.Invalid | ApiException e) {
+                        outcome = JSON.writeValueAsString(Map.of("erreur", e.getMessage() == null ? "Action impossible" : e.getMessage()));
+                    } catch (RuntimeException e) {
+                        outcome = "{\"erreur\":\"paramètres illisibles : renvoyez un JSON valide\"}";
+                    }
+                }
+                conversation.add(LlmClient.Message.tool(call.id(), outcome));
+            }
+        }
+        if (reply.isEmpty() && count > 0) {
+            String text = count == 1 ? "Je vous propose cette action : vérifiez-la, puis confirmez-la."
+                    : "Je vous propose ces " + count + " actions : vérifiez-les, puis confirmez celles que vous voulez.";
+            reply.append(text);
+            onDelta.accept(text);
+        }
+        String content = clean(reply.toString());
+        inTenant(prepared, () -> {
+            messages.findById(messageId).ifPresent(m -> m.complete(content.isEmpty() ? "…" : content));
             conversations.findById(prepared.conversationId()).ifPresent(c -> c.touch(clock.instant()));
-            return saved.getId();
-        }));
+            return null;
+        });
+        return messageId;
+    }
+
+    /** Sans action (compatibilité). */
+    public UUID answer(Prepared prepared, Consumer<String> onDelta) {
+        return answer(prepared, onDelta, action -> { });
+    }
+
+    /** Vérifier une proposition du modèle et la mettre en attente de confirmation. */
+    private ActionView propose(CurrentMember current, UUID messageId, LlmClient.ToolCall call) {
+        JsonNode args;
+        try {
+            args = JSON.readTree(call.arguments());
+        } catch (RuntimeException e) {
+            throw new AgentActions.Invalid("paramètres illisibles : renvoyez un JSON valide.");
+        }
+        AgentActions.Preview preview = actions.preview(current, call.name(), args);
+        ObjectNode payload = JSON.createObjectNode();
+        payload.set("args", args);
+        payload.put("title", preview.title());
+        preview.lines().forEach(payload.withArray("lines")::add);
+        AiPendingAction action = pendingActions.save(new AiPendingAction(messageId, call.name(), JSON.writeValueAsString(payload), clock.instant()));
+        pendingActions.flush();
+        return view(action);
+    }
+
+    private <T> T inTenant(Prepared prepared, java.util.function.Supplier<T> work) {
+        return TenantContext.callAs(prepared.organizationId(), () -> transaction.execute(status -> work.get()));
     }
 
     public boolean available() {
@@ -186,6 +355,35 @@ public class AssistantService {
                     exercice pratique.""";
         };
     }
+
+    /** L'agent de l'équipe : proposer des actions, toujours confirmées par la personne. */
+    private static final String AGENT_TEAM = """
+
+            AGIR : tu es aussi un agent. Quand la personne te demande de faire quelque chose dans JAPPO
+            (planifier, déplacer ou annuler une séance, écrire un message, valider un livrable ou demander
+            une correction, inviter un entrepreneur…), APPELLE les outils, un appel par action ; s'il y a
+            plusieurs choses à faire, propose-les TOUTES. Chaque action est montrée à la personne, qui la
+            confirme ou la refuse : n'écris JAMAIS « envoyé », « planifié », « fait » : écris « je propose de… ».
+            - Utilise UNIQUEMENT les identifiants (id) donnés dans le contexte ; s'il en manque un (projet,
+              personne, séance introuvable), demande une précision au lieu d'inventer.
+            - Dates : convertis « jeudi », « demain à 10h »… en AAAA-MM-JJTHH:MM à partir de la date du jour.
+            - Si un outil renvoie une erreur, corrige et repropose, ou explique le problème en une phrase.
+            - Appelle l'outil DIRECTEMENT, sans demander d'abord « voulez-vous que je… ? » : la personne verra
+              l'action et la confirmera ou la refusera elle-même.
+            - Après tes propositions, une seule phrase courte : ce que tu proposes, à confirmer ci-dessous.
+            - Vouvoie toujours la personne.
+            """;
+
+    /** L'agent de l'entrepreneur : peu d'actions, et jamais à la place de son travail. */
+    private static final String AGENT_TUTOR = """
+
+            AGIR : tu peux aussi proposer deux actions, que l'entrepreneur confirmera : écrire un message
+            (à son coach en privé, ou dans le canal de son projet) et marquer comme faite une activité
+            SANS livrable. Quand il te demande d'écrire ou de prévenir quelqu'un, ou de cocher une activité,
+            appelle DIRECTEMENT l'outil (n'écris pas le message dans ta réponse et ne demande pas « voulez-vous
+            que je l'envoie ? ») : il verra l'action et la confirmera lui-même. Utilise UNIQUEMENT les
+            identifiants du contexte. Ne dis jamais que c'est fait : c'est proposé, à confirmer.
+            """;
 
     private static final String TUTOR = """
             Tu es le tuteur de JAPPO, une plateforme d'accompagnement d'entrepreneurs (incubateurs, écoles,

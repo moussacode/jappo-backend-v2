@@ -12,7 +12,22 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import sn.jappo.cohort.domain.Enrollment;
 import sn.jappo.meeting.domain.Meeting;
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Size;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
+import sn.jappo.assistant.app.LlmClient;
 import sn.jappo.report.app.ReportExport;
+import sn.jappo.report.app.ReportNarrative;
+import tools.jackson.databind.json.JsonMapper;
+import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.time.Duration;
+import java.util.Map;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 import sn.jappo.report.app.ReportService;
 import sn.jappo.report.app.ReportService.Report;
 import sn.jappo.shared.error.ApiException;
@@ -51,10 +66,84 @@ public class ReportController {
                                  List<MeetingResponse> meetings, List<ReportService.StepRow> steps, Instant generatedAt) {
     }
 
-    private final ReportService reports;
+    /** Export avec la synthèse rédigée, relue et modifiée par la personne. */
+    public record ExportRequest(@NotBlank @Size(max = 10) String format, @Size(max = 20000) String narrative) {
+    }
 
-    public ReportController(ReportService reports) {
+    private static final JsonMapper JSON = JsonMapper.builder().build();
+    private static final ExecutorService STREAMS = Executors.newVirtualThreadPerTaskExecutor();
+
+    private final ReportService reports;
+    private final ReportNarrative narratives;
+
+    public ReportController(ReportService reports, ReportNarrative narratives) {
         this.reports = reports;
+        this.narratives = narratives;
+    }
+
+    @Operation(summary = "Rédiger la synthèse d'une cohorte", description = "L'assistant écrit quelques paragraphes pour un bailleur, à partir "
+            + "des seuls chiffres du rapport. Flux continu : `delta` (texte), puis `done` ou `error`. Rien n'est enregistré.")
+    @Authorize(Action.REPORT_VIEW)
+    @PostMapping(value = "/cohorts/{cohortId}/report/narrative", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
+    public SseEmitter narrativeCohort(@PathVariable UUID orgId, @PathVariable UUID cohortId) {
+        return narrate(reports.cohort(CurrentMember.require(), cohortId));
+    }
+
+    @Operation(summary = "Rédiger la synthèse d'un programme")
+    @Authorize(Action.REPORT_VIEW)
+    @PostMapping(value = "/programs/{programId}/report/narrative", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
+    public SseEmitter narrativeProgram(@PathVariable UUID orgId, @PathVariable UUID programId) {
+        return narrate(reports.program(CurrentMember.require(), programId));
+    }
+
+    @Operation(summary = "Exporter le rapport d'une cohorte avec sa synthèse rédigée", description = "Comme l'export simple ; en Excel, "
+            + "la synthèse (`narrative`) devient la première feuille.")
+    @Authorize(Action.REPORT_VIEW)
+    @PostMapping("/cohorts/{cohortId}/report/export")
+    public ResponseEntity<byte[]> exportCohortWith(@PathVariable UUID orgId, @PathVariable UUID cohortId, @Valid @RequestBody ExportRequest body) {
+        return file(reports.cohort(CurrentMember.require(), cohortId), body.format(), body.narrative());
+    }
+
+    @Operation(summary = "Exporter le rapport d'un programme avec sa synthèse rédigée")
+    @Authorize(Action.REPORT_VIEW)
+    @PostMapping("/programs/{programId}/report/export")
+    public ResponseEntity<byte[]> exportProgramWith(@PathVariable UUID orgId, @PathVariable UUID programId, @Valid @RequestBody ExportRequest body) {
+        return file(reports.program(CurrentMember.require(), programId), body.format(), body.narrative());
+    }
+
+    /** Le rapport est calculé dans la requête ; la rédaction se fait ensuite, sans base de données. */
+    private SseEmitter narrate(Report report) {
+        SseEmitter emitter = new SseEmitter(Duration.ofMinutes(3).toMillis());
+        STREAMS.execute(() -> {
+            try {
+                narratives.write(report, delta -> send(emitter, "delta", Map.of("text", delta)));
+                send(emitter, "done", Map.of());
+            } catch (LlmClient.Unavailable e) {
+                sendQuietly(emitter, "error", Map.of("message", e.getMessage()));
+            } catch (UncheckedIOException e) {
+                // La personne est partie
+            } catch (RuntimeException e) {
+                sendQuietly(emitter, "error", Map.of("message", "La synthèse n'a pas pu être rédigée. Réessayez dans un instant."));
+            }
+            emitter.complete();
+        });
+        return emitter;
+    }
+
+    private static void send(SseEmitter emitter, String event, Object data) {
+        try {
+            emitter.send(SseEmitter.event().name(event).data(JSON.writeValueAsString(data), MediaType.TEXT_PLAIN));
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+    }
+
+    private static void sendQuietly(SseEmitter emitter, String event, Object data) {
+        try {
+            send(emitter, event, data);
+        } catch (UncheckedIOException ignored) {
+            // La personne est partie
+        }
     }
 
     @Operation(summary = "Rapport d'une cohorte", description = "Synthèse (projets, issues, avancement, livrables, séances, présence), "
@@ -71,7 +160,7 @@ public class ReportController {
     @GetMapping("/cohorts/{cohortId}/report/export")
     public ResponseEntity<byte[]> exportCohort(@PathVariable UUID orgId, @PathVariable UUID cohortId,
                                                @RequestParam(defaultValue = "xlsx") String format) {
-        return file(reports.cohort(CurrentMember.require(), cohortId), format);
+        return file(reports.cohort(CurrentMember.require(), cohortId), format, null);
     }
 
     @Operation(summary = "Rapport d'un programme", description = "Toutes ses cohortes (un coach : les siennes).")
@@ -86,17 +175,17 @@ public class ReportController {
     @GetMapping("/programs/{programId}/report/export")
     public ResponseEntity<byte[]> exportProgram(@PathVariable UUID orgId, @PathVariable UUID programId,
                                                 @RequestParam(defaultValue = "xlsx") String format) {
-        return file(reports.program(CurrentMember.require(), programId), format);
+        return file(reports.program(CurrentMember.require(), programId), format, null);
     }
 
-    private static ResponseEntity<byte[]> file(Report report, String format) {
+    private static ResponseEntity<byte[]> file(Report report, String format, String narrative) {
         LocalDate today = report.generatedAt().atZone(report.zone()).toLocalDate();
         byte[] body;
         MediaType type;
         String extension;
         switch (format) {
             case "xlsx" -> {
-                body = ReportExport.xlsx(report);
+                body = ReportExport.xlsx(report, narrative);
                 type = XLSX;
                 extension = "xlsx";
             }

@@ -35,6 +35,7 @@ public final class Csv {
         String text = switch (value) {
             case null -> "";
             case Xlsx.Bold b -> b.text();
+            case Xlsx.Paragraph p -> p.text();
             case Xlsx.Percent p -> Math.round(p.value()) + " %";
             case LocalDate d -> DATE.format(d);
             case Double d -> String.valueOf(d).replace('.', ',');

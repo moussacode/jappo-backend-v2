@@ -42,7 +42,28 @@ public final class ReportExport {
     }
 
     public static byte[] xlsx(Report r) {
-        return Xlsx.write(List.of(
+        return xlsx(r, null);
+    }
+
+    /** Avec la synthèse rédigée (relue par la personne) en première feuille, si elle est donnée. */
+    public static byte[] xlsx(Report r, String narrative) {
+        List<Xlsx.Sheet> sheets = new ArrayList<>();
+        if (narrative != null && !narrative.isBlank()) {
+            List<List<Object>> rows = new ArrayList<>();
+            rows.add(List.of(new Xlsx.Bold("Synthèse · " + r.title())));
+            rows.add(List.of());
+            for (String paragraph : narrative.strip().split("\\n\\s*\\n")) {
+                rows.add(List.of(new Xlsx.Paragraph(paragraph.strip().replaceAll("\\s*\\n\\s*", " "))));
+                rows.add(List.of());
+            }
+            sheets.add(new Xlsx.Sheet("Synthèse rédigée", List.of(new Column("", 110)), rows, false));
+        }
+        sheets.addAll(sheets(r));
+        return Xlsx.write(sheets);
+    }
+
+    private static List<Xlsx.Sheet> sheets(Report r) {
+        return List.of(
                 new Xlsx.Sheet("Synthèse", List.of(new Column("", 42), new Column("", 48)), summaryRows(r), false),
                 new Xlsx.Sheet("Projets", PROJECT_COLUMNS, r.projects().stream().map(ReportExport::projectRow).toList()),
                 new Xlsx.Sheet("Séances", List.of(new Column("Cohorte", 18), new Column("Date", 12), new Column("Heure", 8),
@@ -51,7 +72,7 @@ public final class ReportExport {
                         r.meetings().stream().map(m -> meetingRow(r, m)).toList()),
                 new Xlsx.Sheet("Étapes", List.of(new Column("Étape", 32), new Column("Projets en cours à cette étape", 28),
                         new Column("Projets qui l'ont franchie", 26)),
-                        r.steps().stream().map(ReportExport::stepRow).toList())));
+                        r.steps().stream().map(ReportExport::stepRow).toList()));
     }
 
     public static byte[] csv(Report r) {

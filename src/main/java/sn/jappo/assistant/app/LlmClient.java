@@ -15,19 +15,42 @@ import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.time.Duration;
+import java.util.ArrayList;
 import java.util.Iterator;
 import java.util.List;
+import java.util.Map;
+import java.util.TreeMap;
 import java.util.function.Consumer;
 import java.util.stream.Stream;
 
 /**
- * Appel d'un modèle compatible OpenAI (OpenRouter par défaut), réponse en flux continu (SSE) : chaque
- * morceau de texte est transmis dès qu'il arrive. Les « pensées » de certains modèles sont ignorées.
+ * Appel d'un modèle compatible OpenAI (OpenRouter par défaut), réponse en flux continu (SSE) : le
+ * texte est transmis dès qu'il arrive ; les appels d'outils (actions proposées par l'agent) sont
+ * réassemblés à partir de leurs morceaux. Les « pensées » de certains modèles sont ignorées.
  */
 @Component
 public class LlmClient {
 
-    public record Message(String role, String content) {
+    /** Un appel d'outil demandé par le modèle ({@code arguments} : JSON). */
+    public record ToolCall(String id, String name, String arguments) {
+    }
+
+    /**
+     * Un message de la conversation envoyée au modèle : système, personne, assistant (avec ses
+     * éventuels appels d'outils) ou résultat d'un outil.
+     */
+    public record Message(String role, String content, List<ToolCall> toolCalls, String toolCallId) {
+        public Message(String role, String content) {
+            this(role, content, List.of(), null);
+        }
+
+        public static Message tool(String toolCallId, String content) {
+            return new Message("tool", content, List.of(), toolCallId);
+        }
+    }
+
+    /** Ce que le modèle a répondu à ce tour : du texte, et peut-être des appels d'outils. */
+    public record Turn(String content, List<ToolCall> toolCalls) {
     }
 
     /** Le modèle n'a pas pu répondre : message prêt à montrer. */
@@ -63,8 +86,13 @@ public class LlmClient {
         return model;
     }
 
-    /** Envoie la conversation ; {@code onDelta} reçoit le texte au fil de l'eau. Renvoie la réponse complète. */
+    /** Sans outil : renvoie la réponse complète, {@code onDelta} reçoit le texte au fil de l'eau. */
     public String stream(List<Message> messages, double temperature, Consumer<String> onDelta) {
+        return turn(messages, List.of(), temperature, onDelta).content();
+    }
+
+    /** Un tour de conversation, avec les outils proposés au modèle ({@code tools} au format OpenAI). */
+    public Turn turn(List<Message> messages, List<ObjectNode> tools, double temperature, Consumer<String> onDelta) {
         if (!configured()) throw new Unavailable("L'assistant n'est pas encore configuré pour cette structure.");
         ObjectNode body = JSON.createObjectNode();
         body.put("model", model);
@@ -74,7 +102,22 @@ public class LlmClient {
         // Sans « pensée » préalable : le premier mot arrive en moins d'une seconde (OpenRouter)
         if (!reasoning) body.putObject("reasoning").put("enabled", false);
         ArrayNode list = body.putArray("messages");
-        for (Message m : messages) list.addObject().put("role", m.role()).put("content", m.content());
+        for (Message m : messages) {
+            ObjectNode node = list.addObject().put("role", m.role());
+            node.put("content", m.content() == null ? "" : m.content());
+            if (m.toolCallId() != null) node.put("tool_call_id", m.toolCallId());
+            if (!m.toolCalls().isEmpty()) {
+                ArrayNode calls = node.putArray("tool_calls");
+                for (ToolCall c : m.toolCalls()) {
+                    calls.addObject().put("id", c.id()).put("type", "function")
+                            .putObject("function").put("name", c.name()).put("arguments", c.arguments());
+                }
+            }
+        }
+        if (!tools.isEmpty()) {
+            ArrayNode toolList = body.putArray("tools");
+            tools.forEach(toolList::add);
+        }
         HttpRequest request = HttpRequest.newBuilder(URI.create(baseUrl + "/chat/completions"))
                 .timeout(Duration.ofSeconds(120))
                 .header("Authorization", "Bearer " + apiKey)
@@ -101,6 +144,7 @@ public class LlmClient {
                     : "L'assistant ne peut pas répondre pour le moment. Réessayez dans un instant.");
         }
         StringBuilder full = new StringBuilder();
+        Map<Integer, String[]> calls = new TreeMap<>(); // index → {id, name, arguments}
         Iterator<String> lines = response.body().iterator();
         while (lines.hasNext()) {
             String line = lines.next();
@@ -115,18 +159,39 @@ public class LlmClient {
             }
             if (chunk.has("error")) {
                 LOG.warn("Assistant : erreur pendant la réponse : {}", chunk.get("error"));
-                if (full.isEmpty()) throw new Unavailable("L'assistant ne peut pas répondre pour le moment. Réessayez dans un instant.");
+                if (full.isEmpty() && calls.isEmpty()) {
+                    throw new Unavailable("L'assistant ne peut pas répondre pour le moment. Réessayez dans un instant.");
+                }
                 break;
             }
             JsonNode choices = chunk.path("choices");
             if (!choices.isArray() || choices.isEmpty()) continue;
-            JsonNode content = choices.get(0).path("delta").path("content");
+            JsonNode delta = choices.get(0).path("delta");
+            JsonNode content = delta.path("content");
             if (content.isString() && !content.asString().isEmpty()) {
                 full.append(content.asString());
                 onDelta.accept(content.asString());
             }
+            JsonNode toolCalls = delta.path("tool_calls");
+            if (toolCalls.isArray()) {
+                for (JsonNode c : toolCalls) {
+                    int index = c.path("index").asInt(calls.size());
+                    String[] acc = calls.computeIfAbsent(index, i -> new String[]{null, "", ""});
+                    if (c.path("id").isString() && !c.path("id").asString().isEmpty()) acc[0] = c.path("id").asString();
+                    JsonNode fn = c.path("function");
+                    if (fn.path("name").isString()) acc[1] += fn.path("name").asString();
+                    if (fn.path("arguments").isString()) acc[2] += fn.path("arguments").asString();
+                }
+            }
         }
-        if (full.isEmpty()) throw new Unavailable("L'assistant n'a rien répondu. Reformulez votre question ou réessayez.");
-        return full.toString();
+        List<ToolCall> toolCalls = new ArrayList<>();
+        calls.forEach((index, acc) -> {
+            if (!acc[1].isBlank()) toolCalls.add(new ToolCall(acc[0] == null ? "call_" + index : acc[0], acc[1].strip(),
+                    acc[2].isBlank() ? "{}" : acc[2]));
+        });
+        if (full.isEmpty() && toolCalls.isEmpty()) {
+            throw new Unavailable("L'assistant n'a rien répondu. Reformulez votre question ou réessayez.");
+        }
+        return new Turn(full.toString(), toolCalls);
     }
 }

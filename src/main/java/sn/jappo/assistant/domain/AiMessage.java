@@ -39,6 +39,11 @@ public class AiMessage extends TenantEntity {
         this.model = model;
     }
 
+    /** La réponse s'écrit au fil de l'eau : enregistrée vide au début, complétée à la fin. */
+    public void complete(String content) {
+        this.content = content;
+    }
+
     public UUID getConversationId() { return conversationId; }
     public Role getRole() { return role; }
     public String getContent() { return content; }

@@ -13,6 +13,7 @@ import sn.jappo.cohort.domain.Project;
 import sn.jappo.deliverable.app.DeliverableService;
 import sn.jappo.deliverable.domain.DeliverableComment;
 import sn.jappo.deliverable.domain.DeliverableVersion;
+import sn.jappo.file.domain.StoredFile;
 import sn.jappo.meeting.app.MeetingService;
 import sn.jappo.organization.domain.MemberRole;
 import sn.jappo.resource.app.ResourceRef;
@@ -55,9 +56,11 @@ public class AssistantContext {
     private final ResourceService resources;
     private final MeetingService meetings;
     private final People people;
+    private final DocumentText documents;
 
     public AssistantContext(TrackingService tracking, CohortService cohortService, DeliverableService deliverables,
-                            ResourceService resources, MeetingService meetings, People people) {
+                            ResourceService resources, MeetingService meetings, People people, DocumentText documents) {
+        this.documents = documents;
         this.tracking = tracking;
         this.cohortService = cohortService;
         this.deliverables = deliverables;
@@ -70,7 +73,9 @@ public class AssistantContext {
     public Built build(CurrentMember current, Subject subject) {
         StringBuilder s = new StringBuilder();
         s.append("Aujourd'hui : ").append(DAY.format(cohortService.today())).append(".\n");
-        s.append("La personne qui écrit : ").append(name(current.memberId())).append(", ").append(roleLabel(current)).append(".\n");
+        s.append("La personne qui écrit : ").append(name(current.memberId())).append(", ").append(roleLabel(current))
+                .append(" (membre_id ").append(current.memberId()).append(").\n");
+        s.append("Les identifiants entre parenthèses servent aux actions : ne les montre pas à la personne.\n");
 
         UUID enrollmentId = subject.enrollmentId();
         if (enrollmentId == null && subject.projectId() != null) {
@@ -96,7 +101,12 @@ public class AssistantContext {
             upcoming(s, current, cohort.getId(), null);
             return new Built(s.toString(), cohort.getName(), null, null, cohort.getId());
         }
-        s.append("\nAucun projet ni aucune cohorte n'est ouvert : réponds de façon générale, ou propose d'ouvrir un projet.\n");
+        if (!current.is(MemberRole.PARTICIPANT)) {
+            myCohorts(s, current);
+            upcoming(s, current, null, null);
+        } else {
+            s.append("\nAucun projet n'est ouvert : réponds de façon générale.\n");
+        }
         return new Built(s.toString(), null, null, null, null);
     }
 
@@ -105,13 +115,16 @@ public class AssistantContext {
     private void project(StringBuilder s, TrackingService.Journey j) {
         Project p = j.project();
         Progress.Result progress = j.view().progress();
-        s.append("\n## Projet : ").append(p.getName()).append('\n');
+        s.append("\n## Projet : ").append(p.getName()).append(" (participation_id ").append(j.view().enrollment().getId()).append(")\n");
         line(s, "Accroche", p.getTagline());
         line(s, "Description", p.getDescription());
         line(s, "Secteur", p.getSector());
         line(s, "Ville", p.getCity());
-        s.append("Porteurs : ").append(String.join(", ", p.holderIds().stream().map(this::name).sorted().toList())).append('\n');
-        s.append("Programme : ").append(j.program().getTitle()).append(" · cohorte ").append(j.cohort().getName()).append('\n');
+        s.append("Porteurs : ").append(String.join(", ", p.holderIds().stream().map(this::nameWithId).sorted().toList())).append('\n');
+        s.append("Programme : ").append(j.program().getTitle()).append(" · cohorte ").append(j.cohort().getName())
+                .append(" (cohorte_id ").append(j.cohort().getId()).append(")\n");
+        s.append("Coachs de la cohorte : ").append(String.join(", ", j.cohort().facilitatorIds().stream().map(this::nameWithId).sorted().toList()))
+                .append('\n');
         s.append("Statut : ").append(j.view().enrollment().status()).append(" · avancement ").append(progress.percent()).append(" % (")
                 .append(progress.done()).append(" activités requises faites sur ").append(progress.required()).append(")\n");
         s.append("Étape en cours : ").append(progress.currentStep() == null ? "parcours terminé" : progress.currentStep().getTitle());
@@ -122,7 +135,8 @@ public class AssistantContext {
             s.append("- Étape « ").append(step.step().getTitle()).append(" » : ").append(step.done()).append('/').append(step.required())
                     .append(" requises faites").append(step.complete() ? " (franchie)" : "").append('\n');
             for (Progress.ActivityStatus a : step.activities()) {
-                s.append("  - ").append(a.activity().getTitle()).append(" [").append(kind(a.activity())).append("] : ").append(state(a));
+                s.append("  - ").append(a.activity().getTitle()).append(" (activite_id ").append(a.activity().getId()).append(") [")
+                        .append(kind(a.activity())).append("] : ").append(state(a));
                 if (a.dueDate() != null && a.state() != Progress.ActivityState.DONE) s.append(", échéance ").append(DAY.format(a.dueDate()));
                 s.append('\n');
             }
@@ -135,7 +149,7 @@ public class AssistantContext {
         // Une activité d'un autre parcours (lien périmé) : on parle du projet, sans l'activité
         if (found == null) return null;
         CohortActivity a = found.activity();
-        s.append("\n## Activité ouverte : ").append(a.getTitle()).append('\n');
+        s.append("\n## Activité ouverte : ").append(a.getTitle()).append(" (activite_id ").append(a.getId()).append(")\n");
         s.append("Type : ").append(kind(a)).append(" · état : ").append(state(found));
         if (found.dueDate() != null) s.append(" · échéance : ").append(DAY.format(found.dueDate()));
         s.append('\n');
@@ -144,12 +158,20 @@ public class AssistantContext {
         if (!ids.isEmpty()) {
             s.append("Ressources jointes (à citer par leur titre) :\n");
             Map<UUID, ResourceRef> refs = resources.refs(ids);
+            int read = 0;
             for (ResourceRef r : ResourceRef.sorted(ids, refs)) {
                 s.append("- « ").append(r.title()).append(" »");
                 if (r.description() != null && !r.description().isBlank()) s.append(" : ").append(r.description().strip());
                 if (r.url() != null) s.append(" (").append(r.url()).append(')');
                 else if (r.fileName() != null) s.append(" (fichier ").append(r.fileName()).append(')');
                 s.append('\n');
+                if (r.fileName() != null && read < 3) {
+                    String text = documents.of(resources.get(r.id()).file());
+                    if (text != null) {
+                        read++;
+                        s.append("  Contenu de « ").append(r.title()).append(" » :\n  \"\"\"\n").append(excerpt(text, 5_000)).append("\n  \"\"\"\n");
+                    }
+                }
             }
         }
         if (a.getDeliverableFormat() != null) deliverable(s, current, j, a);
@@ -165,7 +187,16 @@ public class AssistantContext {
         if (shown != null) {
             s.append(latest != null ? "Dernière version rendue (n°" + latest.getNumber() + ")" : "Brouillon en cours").append(" :\n");
             String body = content(shown);
-            s.append(body == null ? "(fichier ou lien : contenu non lisible ici)" : "\"\"\"\n" + clip(body) + "\n\"\"\"").append('\n');
+            if (body == null && shown.getFileId() != null) {
+                StoredFile file = deliverables.fileOf(shown);
+                String text = documents.of(file);
+                if (text != null) body = "(fichier « " + file.getOriginalName() + " »)\n" + text;
+                else if (file != null) body = null;
+                if (body == null) s.append("Fichier « ").append(file == null ? "?" : file.getOriginalName())
+                        .append(" » : contenu non lisible ici (image ou format non pris en charge).\n");
+            }
+            if (body == null && shown.getLinkUrl() != null) s.append("Lien rendu : ").append(shown.getLinkUrl()).append('\n');
+            else if (body != null) s.append("\"\"\"\n").append(clip(body)).append("\n\"\"\"\n");
         }
         List<DeliverableComment> thread = deliverables.comments(current, j.view().enrollment().getId(), a.getId()).stream()
                 .filter(c -> c.getDeletedAt() == null).toList();
@@ -181,13 +212,14 @@ public class AssistantContext {
     // ------------------------------------------------------------------ cohorte
 
     private void cohort(StringBuilder s, CurrentMember current, Cohort cohort) {
-        s.append("\n## Cohorte : ").append(cohort.getName()).append('\n');
+        s.append("\n## Cohorte : ").append(cohort.getName()).append(" (cohorte_id ").append(cohort.getId()).append(")\n");
         s.append("Du ").append(DAY.format(cohort.getStartDate())).append(" au ").append(DAY.format(cohort.getPlannedEndDate())).append('\n');
-        s.append("Coachs : ").append(String.join(", ", cohort.facilitatorIds().stream().map(this::name).sorted().toList())).append('\n');
+        s.append("Coachs : ").append(String.join(", ", cohort.facilitatorIds().stream().map(this::nameWithId).sorted().toList())).append('\n');
         s.append("\n### Projets (avancement, étape, retards, livrables à relire)\n");
         for (TrackingService.EnrollmentView v : tracking.enrollments(current, cohort.getId())) {
             Progress.Result p = v.progress();
-            s.append("- ").append(v.project().getName()).append(" (").append(String.join(", ", v.project().holderIds().stream().map(this::name).toList()))
+            s.append("- ").append(v.project().getName()).append(" (participation_id ").append(v.enrollment().getId()).append(" ; porteurs : ")
+                    .append(String.join(", ", v.project().holderIds().stream().map(this::nameWithId).toList()))
                     .append(") : ").append(v.enrollment().status()).append(", ").append(p.percent()).append(" %, étape « ")
                     .append(p.currentStep() == null ? "terminé" : p.currentStep().getTitle()).append(" » depuis ").append(p.daysInStep())
                     .append(" j, ").append(p.lateCount()).append(" activité(s) en retard, ").append(p.toReview()).append(" livrable(s) à relire\n");
@@ -202,11 +234,34 @@ public class AssistantContext {
         s.append("\n### Prochaines séances\n");
         for (MeetingService.View v : next) {
             s.append("- ").append(v.meeting().getTitle()).append(", ").append(WHEN.format(v.meeting().getStartsAt().atZone(cohortService.zone())))
-                    .append('\n');
+                    .append(" (seance_id ").append(v.meeting().getId()).append(")\n");
         }
     }
 
     // ------------------------------------------------------------------ outils
+
+    /** Les cohortes de la personne (équipe) et leurs projets, pour agir sans rien avoir ouvert. */
+    private void myCohorts(StringBuilder s, CurrentMember current) {
+        List<Cohort> list = cohortService.list(current, null, null).stream()
+                .filter(c -> c.status(cohortService.today()) != Cohort.Status.CLOSED).limit(8).toList();
+        if (list.isEmpty()) {
+            s.append("\nAucune cohorte en cours.\n");
+            return;
+        }
+        s.append("\n## Vos cohortes en cours\n");
+        for (Cohort c : list) {
+            s.append("- ").append(c.getName()).append(" (cohorte_id ").append(c.getId()).append(") ; projets : ");
+            s.append(String.join(", ", tracking.enrollments(current, c.getId()).stream().filter(v -> v.enrollment().isActive())
+                    .map(v -> v.project().getName() + " (participation_id " + v.enrollment().getId() + " ; porteurs : "
+                            + String.join(", ", v.project().holderIds().stream().map(this::nameWithId).toList()) + ")")
+                    .toList()));
+            s.append('\n');
+        }
+    }
+
+    private String nameWithId(UUID memberId) {
+        return name(memberId) + " [membre_id " + memberId + "]";
+    }
 
     private String name(UUID memberId) {
         People.Person p = people.of(Set.of(memberId)).get(memberId);
@@ -261,6 +316,10 @@ public class AssistantContext {
     private static String clip(String text) {
         String clean = text.replaceAll("<[^>]+>", " ").replaceAll("[ \\t]+", " ").strip();
         return clean.length() > MAX_DELIVERABLE ? clean.substring(0, MAX_DELIVERABLE) + " […]" : clean;
+    }
+
+    private static String excerpt(String text, int max) {
+        return text.length() > max ? text.substring(0, max) + " […]" : text;
     }
 
     private static String clipLine(String text) {
