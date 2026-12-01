@@ -464,22 +464,29 @@ Comme Google Meet (étape 20b) :
 | POST | `/api/v1/meeting-links/{code}/requests` | `{name, invite?}` → `{requestId, secret, status}` : `WAITING`, ou `ADMITTED` avec un lien personnel. 20 demandes par heure et par adresse IP ; 30 personnes en attente au plus (409 `WAITING_ROOM_FULL`) |
 | POST | `/api/v1/meeting-links/{code}/requests/{id}/progress` | `{secret}` → `{status, joinOpensAt, url, token}` : `WAITING`, `REFUSED`, `CLOSED` ou `ADMITTED` (jeton LiveKit, identité `guest-…`, quand la salle est ouverte) |
 
-### 8.9 Assistant IA
+### 8.9 Assistant IA (étape 27)
 
 | Méthode | Chemin | Droits | Rôle |
 |---|---|---|---|
-| GET | `/ai/conversations` | A, C (les siennes) | Conversations, `archived=true` pour les archivées |
-| POST | `/ai/conversations` | A, C | Créer, avec le contexte (`programId`, `cohortId`, `projectId`) |
-| GET | `/ai/conversations/{id}` | propriétaire | Conversation et messages |
-| POST | `/ai/conversations/{id}/messages` | propriétaire | Envoyer un message ; renvoie la réponse et les actions proposées (429 si quota ou débit) |
-| POST | `/ai/conversations/{id}/archive` | propriétaire | Archiver |
-| DELETE | `/ai/conversations/{id}` | propriétaire | Supprimer (le journal de consommation reste) |
-| POST | `/ai/pending-actions/{id}/confirm` | propriétaire | Exécuter l'action, **avec les droits normaux** de la personne |
-| POST | `/ai/pending-actions/{id}/reject` | propriétaire | Refuser |
-| GET | `/ai/usage` | A | Consommation du mois par rapport au quota |
+| POST | `/assistant/chat` | A, C, E | Poser une question ; réponse en flux continu (`text/event-stream`) : `start` (`conversationId`, `title`, `label`), des `delta` (`text`), puis `done` ou `error` (`message` prêt à montrer). Corps : `message` (4 000 car.), `conversationId` pour continuer, `mode`, contexte facultatif `enrollmentId` ou `projectId`, `activityId` (activité de cohorte), `cohortId`. 40 questions par 10 minutes |
+| GET | `/assistant/conversations` | A, C, E (les siennes) | Les 30 plus récentes, et `available` (modèle configuré) |
+| GET | `/assistant/conversations/{id}` | propriétaire | Les messages |
+| DELETE | `/assistant/conversations/{id}` | propriétaire | Supprimer |
 
-Une action proposée par l'IA passe par les mêmes services et les mêmes vérifications de droits que
-si la personne l'avait faite à la main.
+- **Deux rôles.** Pour l'entrepreneur, un **tuteur** : il explique, pose des questions, donne des
+  méthodes et des exemples d'autres secteurs, et ne rédige jamais un livrable à sa place. Pour
+  l'équipe, un **assistant** qui ne s'appuie que sur les données de JAPPO et ne fait aucune action.
+- **Modes** : `CHAT` (question libre), `EXPLAIN` (comprendre l'activité ouverte), `SUMMARY`
+  (synthèse d'un projet), `FEEDBACK` (brouillon de retour sur un livrable, que le coach relit avant
+  d'envoyer), `SESSION` (ordre du jour d'une séance de cohorte). Les deux derniers : équipe seulement (403).
+- **Contexte** construit à chaque question par les services métier, avec leurs droits : le projet,
+  son parcours et ses échéances, l'activité ouverte (consignes, ressources jointes, livrable et
+  échanges), la cohorte, les prochaines séances. Un projet ou une cohorte hors périmètre : 404.
+- **Modèle** : compatible OpenAI (`app.ai.base-url`, `app.ai.api-key`, `app.ai.model` ; variables
+  `AI_LLM_*`), OpenRouter par défaut, sans « pensée » préalable (`app.ai.reasoning=false`) pour que
+  le premier mot arrive vite. Le service `jappo-ai` n'est plus nécessaire.
+- Plus tard : actions proposées puis confirmées (table `ai_pending_action`), quota selon l'abonnement
+  (`ai_usage`), recherche dans le contenu des fichiers joints.
 
 ### 8.10 Abonnement, notifications
 

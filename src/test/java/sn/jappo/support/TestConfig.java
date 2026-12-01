@@ -39,6 +39,32 @@ public class TestConfig {
         return new MutableClock(Instant.parse("2026-11-20T10:00:00Z"));
     }
 
+    @Bean
+    @Primary
+    FakeLlm fakeLlm() {
+        return new FakeLlm();
+    }
+
+    /**
+     * Modèle de langage factice : répond en trois morceaux et garde la dernière demande (consignes,
+     * contexte, question) pour que les tests vérifient ce que l'assistant a reçu.
+     */
+    public static class FakeLlm extends sn.jappo.assistant.app.LlmClient {
+        public volatile java.util.List<Message> lastPrompt = java.util.List.of();
+
+        public FakeLlm() {
+            super("http://llm.test", "test", "modele-test", false);
+        }
+
+        @Override
+        public String stream(java.util.List<Message> messages, double temperature, java.util.function.Consumer<String> onDelta) {
+            lastPrompt = java.util.List.copyOf(messages);
+            String[] parts = {"Bonjour, ", "voici une ", "réponse."};
+            for (String part : parts) onDelta.accept(part);
+            return String.join("", parts);
+        }
+    }
+
     /** Emails capturés : permet de suivre les liens (vérification, invitation, réinitialisation). */
     public static class RecordingMailer implements Mailer {
         public record Mail(String to, String subject, String body) {

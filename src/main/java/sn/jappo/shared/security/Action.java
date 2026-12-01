@@ -35,6 +35,8 @@ public enum Action {
     COHORT_VIEW(ADMIN, FACILITATOR),
     /** Rapports et exports pour les bailleurs : l'admin, un coach sur ses cohortes. */
     REPORT_VIEW(ADMIN, FACILITATOR),
+    /** Assistant IA : tuteur pour l'entrepreneur, assistant pour l'équipe. Ses conversations à soi. */
+    ASSISTANT(ADMIN, FACILITATOR, PARTICIPANT),
     /** Lancer, modifier, clore, supprimer une cohorte ; choisir ses coachs. */
     COHORT_MANAGE(ADMIN),
     /** Ajuster le planning (échéances) : l'admin et les coachs de la cohorte. */
