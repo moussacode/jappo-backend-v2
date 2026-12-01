@@ -117,6 +117,39 @@ public class DeliverableService {
 
     // ------------------------------------------------------------------ lecture
 
+    /** Un retour de l'équipe sur un livrable du projet (accueil de l'entrepreneur). */
+    public record Feedback(UUID activityId, String activityTitle, DeliverableComment.Kind kind, String body, UUID authorMemberId,
+                           java.time.Instant at) {
+    }
+
+    /**
+     * Les derniers retours de l'équipe sur les livrables d'une participation, du plus récent au plus
+     * ancien : corrections demandées, validations, réouvertures, commentaires. Pas ceux des porteurs.
+     * Porteurs du projet, coachs de la cohorte et admin ; sinon 404.
+     */
+    @Transactional(readOnly = true)
+    public List<Feedback> recentFeedback(CurrentMember current, UUID enrollmentId, int limit) {
+        Enrollment enrollment = enrollments.findById(enrollmentId).orElseThrow(ApiException::notFound);
+        Project project = projects.findById(enrollment.getProjectId()).orElseThrow(ApiException::notFound);
+        Cohort cohort = cohorts.findById(enrollment.getCohortId()).orElseThrow(ApiException::notFound);
+        if (!project.isHeldBy(current.memberId()) && !policy.canSee(current, cohort)) throw ApiException.notFound();
+        Map<UUID, Deliverable> byId = deliverables.findAllByEnrollmentIdIn(List.of(enrollmentId)).stream()
+                .collect(java.util.stream.Collectors.toMap(Deliverable::getId, d -> d));
+        if (byId.isEmpty()) return List.of();
+        Map<UUID, CohortActivity> activities = cohortActivities.findAllById(byId.values().stream().map(Deliverable::getCohortActivityId).toList())
+                .stream().collect(java.util.stream.Collectors.toMap(CohortActivity::getId, a -> a));
+        return comments.findAllByDeliverableIdInAndKindIn(byId.keySet(), java.util.EnumSet.allOf(DeliverableComment.Kind.class)).stream()
+                .filter(c -> c.getDeletedAt() == null && !project.holderIds().contains(c.getAuthorMemberId()))
+                .sorted(java.util.Comparator.comparing(DeliverableComment::getCreatedAt).reversed())
+                .limit(limit)
+                .map(c -> {
+                    CohortActivity a = activities.get(byId.get(c.getDeliverableId()).getCohortActivityId());
+                    return new Feedback(a == null ? null : a.getId(), a == null ? "Livrable" : a.getTitle(), c.getKind(), c.getBody(),
+                            c.getAuthorMemberId(), c.getCreatedAt());
+                })
+                .toList();
+    }
+
     @Transactional(readOnly = true)
     public View get(CurrentMember current, UUID enrollmentId, UUID activityId) {
         return view(context(current, enrollmentId, activityId));

@@ -63,6 +63,23 @@ public class DeliverableController {
         this.clock = clock;
     }
 
+    // ------------------------------------------------------------------ retours
+
+    public record FeedbackResponse(UUID activityId, String activityTitle, sn.jappo.deliverable.domain.DeliverableComment.Kind kind,
+                                   String body, DeliverableDtos.Person author, java.time.Instant at) {
+    }
+
+    @Operation(summary = "Derniers retours sur les livrables d'un projet", description = "Corrections demandées, validations, "
+            + "réouvertures et commentaires de l'équipe, du plus récent au plus ancien (6 au plus). Porteurs, coachs de la cohorte, admin.")
+    @Authorize(Action.DELIVERABLE_VIEW)
+    @GetMapping("/enrollments/{enrollmentId}/feedback")
+    public Map<String, List<FeedbackResponse>> feedback(@PathVariable UUID orgId, @PathVariable UUID enrollmentId) {
+        List<DeliverableService.Feedback> list = service.recentFeedback(CurrentMember.require(), enrollmentId, 6);
+        Map<UUID, People.Person> names = people.of(list.stream().map(DeliverableService.Feedback::authorMemberId).collect(java.util.stream.Collectors.toSet()));
+        return Map.of("items", list.stream().map(f -> new FeedbackResponse(f.activityId(), f.activityTitle(), f.kind(), f.body(),
+                DeliverableDtos.Person.of(f.authorMemberId(), names), f.at())).toList());
+    }
+
     // ------------------------------------------------------------------ livrable
 
     @Operation(summary = "Un livrable", description = "Statut, échéance effective, versions (sans contenu), brouillon (porteur), droits.")

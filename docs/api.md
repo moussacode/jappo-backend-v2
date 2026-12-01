@@ -347,6 +347,11 @@ Un livrable est désigné par sa participation et son activité :
 premier enregistrement (statut `TO_SUBMIT`) : il n'y a qu'une seule façon de désigner un
 livrable, qu'il ait déjà été commencé ou non.
 
+`GET /enrollments/{eid}/feedback` (porteurs, coachs de la cohorte, admin ; étape 29) : les 6 derniers
+retours de l'équipe sur les livrables du projet (`activityId`, `activityTitle`, `kind` parmi
+`CHANGES_REQUESTED`, `APPROVED`, `REOPENED`, `COMMENT`, `body`, `author`, `at`), du plus récent au plus
+ancien ; les messages des porteurs n'y figurent pas. Pour l'accueil de l'entrepreneur.
+
 | Méthode | Chemin (`…/enrollments/{eid}/deliverables`) | Droits | Rôle |
 |---|---|---|---|
 | GET | `` | A, C·c, E·p | Tous les livrables attendus de la participation, avec statut et échéance |

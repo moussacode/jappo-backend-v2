@@ -90,6 +90,14 @@ class DeliverableFlowTest extends IntegrationTest {
         assertThat(changes.get("late").asBoolean()).isFalse();
         post(coach, path + "/approve", "{}", 409); // seul un livrable rendu se valide
 
+        // L'accueil de l'entrepreneur : les derniers retours de l'équipe (pas les siens)
+        JsonNode feedback = get(fatou, "/enrollments/" + enrollment + "/feedback", 200).get("items");
+        assertThat(feedback.get(0).get("kind").asString()).isEqualTo("CHANGES_REQUESTED");
+        assertThat(feedback.get(0).get("body").asString()).isEqualTo("Chiffrez le problème.");
+        assertThat(feedback.get(0).get("author").get("memberId").asString()).isEqualTo(coach.memberId().toString());
+        assertThat(feedback.get(0).get("activityTitle").isNull()).isFalse();
+        get(joinCohort(cohort, "Curieux"), "/enrollments/" + enrollment + "/feedback", 404);
+
         // Version 2, puis validation : l'activité est terminée, la progression avance
         assertThat(post(fatou, path + "/submissions", "{\"text\":\"30 % de pertes, 1 200 maraîchers.\"}", 201)
                 .get("versions").size()).isEqualTo(2);
