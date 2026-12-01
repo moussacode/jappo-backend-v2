@@ -30,6 +30,11 @@ public class ReportNarrative {
             RÈGLES :
             - Utilise UNIQUEMENT les chiffres et les faits des données ci-dessous. N'invente rien : ni
               chiffre, ni résultat économique, ni témoignage. Si une donnée manque, n'en parle pas.
+            - Ne généralise jamais à tous les projets une information donnée pour un seul (une ville,
+              un secteur…) : une information absente pour un projet est inconnue. Ne cite pas de pays
+              ni de région qui ne figure pas dans les données.
+            - Pour la suite, ne présente aucune action comme décidée ou programmée si elle n'est pas
+              dans les données : formule des pistes (« il conviendra de… », « l'accent pourra être mis sur… »).
             - Ton professionnel, factuel et positif sans exagération ; en français ; à la troisième
               personne (« la cohorte », « les porteurs de projet »).
             - 4 à 6 paragraphes courts, dans cet ordre : périmètre et période ; résultats des projets
@@ -74,7 +79,8 @@ public class ReportNarrative {
         b.append("\n\nProjets :\n");
         for (ProjectRow p : r.projects()) {
             b.append("- ").append(p.projectName());
-            if (p.sector() != null) b.append(" (").append(p.sector()).append(p.city() == null ? "" : ", " + p.city()).append(')');
+            b.append(" (secteur ").append(p.sector() == null ? "non renseigné" : p.sector())
+                    .append(", ville ").append(p.city() == null ? "non renseignée" : p.city()).append(')');
             b.append(" : ").append(ReportExport.status(p.status())).append(", avancement ").append(p.progress()).append(" %");
             if (p.currentStep() != null) b.append(", étape « ").append(p.currentStep()).append(" »");
             b.append(", livrables validés ").append(p.deliverablesApproved()).append('/').append(p.deliverablesExpected());
