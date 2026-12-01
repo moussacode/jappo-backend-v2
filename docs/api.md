@@ -472,6 +472,8 @@ Comme Google Meet (étape 20b) :
 | GET | `/assistant/conversations` | A, C, E (les siennes) | Les 30 plus récentes, et `available` (modèle configuré) |
 | GET | `/assistant/conversations/{id}` | propriétaire | Les messages |
 | DELETE | `/assistant/conversations/{id}` | propriétaire | Supprimer |
+| POST | `/assistant/actions/{id}/confirm` | propriétaire | Exécuter une action proposée, avec les droits normaux de la personne ; échec : statut `FAILED` et raison. Expirée (1 jour) ou déjà traitée : 409 `ACTION_CLOSED` |
+| POST | `/assistant/actions/{id}/reject` | propriétaire | Refuser une action proposée |
 
 - **Deux rôles.** Pour l'entrepreneur, un **tuteur** : il explique, pose des questions, donne des
   méthodes et des exemples d'autres secteurs, et ne rédige jamais un livrable à sa place. Pour
@@ -485,8 +487,18 @@ Comme Google Meet (étape 20b) :
 - **Modèle** : compatible OpenAI (`app.ai.base-url`, `app.ai.api-key`, `app.ai.model` ; variables
   `AI_LLM_*`), OpenRouter par défaut, sans « pensée » préalable (`app.ai.reasoning=false`) pour que
   le premier mot arrive vite. Le service `jappo-ai` n'est plus nécessaire.
-- Plus tard : actions proposées puis confirmées (table `ai_pending_action`), quota selon l'abonnement
-  (`ai_usage`), recherche dans le contenu des fichiers joints.
+- **Agent (étape 28).** En mode `CHAT`, le modèle peut appeler des outils : `planifier_seance`,
+  `deplacer_seance`, `annuler_seance`, `envoyer_message` (canal d'un projet ou d'une cohorte,
+  message privé), `relire_livrable` (valider ou demander une correction), `inviter_entrepreneur`,
+  `marquer_activite_faite`. L'entrepreneur n'a que `envoyer_message` et `marquer_activite_faite`.
+  Chaque appel est vérifié (droits, identifiants, dates) puis enregistré comme proposition
+  (`ai_pending_action`) et envoyé dans le flux (`action` : `id`, `type`, `title`, `lines`, `status`,
+  `expiresAt`) ; une proposition invalide revient au modèle avec la raison. Jusqu'à 5 tours par
+  question, pour proposer plusieurs actions. Les messages d'une conversation portent leurs `actions`.
+  Le contexte donne les identifiants nécessaires (participation, cohorte, activité, membre, séance).
+- **Documents** : le texte des PDF, Word, PowerPoint et Excel (15 000 caractères au plus) des
+  livrables rendus et des ressources jointes à l'activité ouverte est lu (modules Tika).
+- Plus tard : quota selon l'abonnement (`ai_usage`).
 
 ### 8.10 Abonnement, notifications
 
@@ -569,6 +581,8 @@ audiences se calculent : rien à tenir à jour quand un projet entre ou sort d'u
 | GET | `/cohorts/{id}/report/export` | A, C·c | `format=xlsx` (défaut) ou `csv` ; fichier `rapport-{nom}-{date}.{ext}` |
 | GET | `/programs/{id}/report` | A, C | Toutes les cohortes du programme (un coach : les siennes) |
 | GET | `/programs/{id}/report/export` | A, C | Comme pour une cohorte |
+| POST | `/cohorts/{id}/report/narrative`, `/programs/{id}/report/narrative` | comme le rapport | Synthèse rédigée par l'assistant à partir des seuls chiffres du rapport, en flux continu (`delta`, puis `done` ou `error`) ; rien n'est enregistré |
+| POST | `/cohorts/{id}/report/export`, `/programs/{id}/report/export` | comme le rapport | `{format, narrative}` : l'export, avec la synthèse relue en première feuille Excel (« Synthèse rédigée ») |
 
 - `summary` : projets suivis et leurs issues (`inProgress`, `completed`, `promoted`, `onHold`,
   `dropped`), avancement moyen des projets en cours, projets en retard, livrables attendus, rendus
