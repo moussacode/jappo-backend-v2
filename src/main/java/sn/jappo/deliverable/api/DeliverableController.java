@@ -16,6 +16,7 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
@@ -105,13 +106,15 @@ public class DeliverableController {
         return respond(service.deleteDraft(CurrentMember.require(), enrollmentId, activityId));
     }
 
-    @Operation(summary = "Rendre", description = "Crée la version suivante, figée ; le livrable passe à « Rendu ». 409 si le statut ne le permet pas.")
+    @Operation(summary = "Rendre", description = "Crée la version suivante, figée ; le livrable passe à « Rendu ». 409 si le statut ne le permet pas. "
+            + "En-tête Idempotency-Key facultatif (64 caractères au plus) : la même clé renvoyée ne crée pas de seconde version.")
     @Authorize(Action.DELIVERABLE_SUBMIT)
     @PostMapping(BASE + "/submissions")
     @ResponseStatus(HttpStatus.CREATED)
     public DeliverableResponse submit(@PathVariable UUID orgId, @PathVariable UUID enrollmentId, @PathVariable UUID activityId,
-                                      @Valid @RequestBody ContentRequest request) {
-        return respond(service.submit(CurrentMember.require(), enrollmentId, activityId, request.content()));
+                                      @Valid @RequestBody ContentRequest request,
+                                      @RequestHeader(value = "Idempotency-Key", required = false) String submissionKey) {
+        return respond(service.submit(CurrentMember.require(), enrollmentId, activityId, request.content(), submissionKey));
     }
 
     @Operation(summary = "Contenu d'une version")

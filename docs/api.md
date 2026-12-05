@@ -178,7 +178,7 @@ Details** (RFC 9457), type `application/problem+json` :
 |---|---|
 | Validation | Chaque corps de requête est un DTO validé (`@Valid` obligatoire, vérifié par un test d'architecture) ; longueurs maximales alignées sur le schéma ; texte riche nettoyé (OWASP Java HTML Sanitizer, liste blanche de balises). |
 | Limitation de débit | Par IP et par compte (Bucket4j, en mémoire : une seule instance sur le VPS). Connexion : 5 par minute par IP et par email. Mot de passe oublié : 3 par heure par email. Inscription : 5 par heure par IP. Assistant IA : 20 messages par minute par compte. Téléversement : 30 par minute par compte. Global : 300 requêtes par minute par compte. |
-| Fichiers | Liste blanche (PDF, images PNG/JPEG/WebP, documents Office et OpenDocument, CSV, ZIP) ; type **détecté sur le contenu** (Tika), pas sur l'extension ; 25 Mo maximum ; nom de stockage aléatoire ; servis avec `Content-Disposition: attachment` et `X-Content-Type-Options: nosniff`. |
+| Fichiers | Liste blanche (PDF, images PNG/JPEG/WebP, documents Office et OpenDocument, CSV, ZIP) ; type **détecté sur le contenu** (Tika), pas sur l'extension ; 25 Mo maximum ; nom de stockage aléatoire ; servis avec `Content-Disposition: attachment` et `X-Content-Type-Options: nosniff`. Un fichier téléversé mais jamais joint (livrable, logo, message, ressource) est supprimé au bout de 7 jours, chaque nuit. |
 | CORS | Une seule origine : `APP_FRONTEND_URL`. `credentials` autorisés (cookie de renouvellement). |
 | En-têtes | `Strict-Transport-Security`, `X-Content-Type-Options`, `Referrer-Policy: same-origin`, `Content-Security-Policy` stricte côté front-end. |
 | Journaux | Jamais de jeton, de mot de passe ni de contenu de livrable. Identifiant de trace sur chaque requête. Pas de SQL affiché en production. |
@@ -364,7 +364,7 @@ ancien ; les messages des porteurs n'y figurent pas. Pour l'accueil de l'entrepr
 | GET | `/{caid}/draft` | E·p | Brouillon (texte ou document) |
 | PUT | `/{caid}/draft` | E·p | Enregistrer le brouillon (bouton « Enregistrer le brouillon » ou Ctrl/⌘ + S : rien ne part tout seul) |
 | DELETE | `/{caid}/draft` | E·p | Abandonner le brouillon |
-| POST | `/{caid}/submissions` | E·p | **Rendre** : à partir du brouillon, ou avec `fileId` / `url` ; crée la version suivante ; 409 si le statut ne le permet pas |
+| POST | `/{caid}/submissions` | E·p | **Rendre** : à partir du brouillon, ou avec `fileId` / `url` ; crée la version suivante ; 409 si le statut ne le permet pas. En-tête `Idempotency-Key` facultatif (64 car.) : la même clé renvoyée rend le livrable tel quel, sans seconde version |
 | GET | `/{caid}/versions/{number}` | A, C·c, E·p | Contenu d'une version |
 | GET | `/{caid}/versions/{number}/file` | A, C·c, E·p | Fichier de la version |
 | GET | `/{caid}/comments` | A, C·c, E·p | Fil, dans l'ordre |

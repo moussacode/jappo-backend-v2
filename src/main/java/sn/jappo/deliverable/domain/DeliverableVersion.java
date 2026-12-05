@@ -33,6 +33,10 @@ public class DeliverableVersion extends TenantEntity {
     @Column(name = "submitted_by_member_id")
     private UUID submittedByMemberId;
 
+    /** Clé envoyée par l'écran pour ce rendu : un nouvel essai avec la même clé ne crée rien. */
+    @Column(name = "submission_key", length = 64, updatable = false)
+    private String submissionKey;
+
     @Enumerated(EnumType.STRING)
     @Column(name = "content_type", nullable = false)
     private Activity.DeliverableFormat contentType;
@@ -55,6 +59,10 @@ public class DeliverableVersion extends TenantEntity {
     @JdbcTypeCode(SqlTypes.JSON)
     @Column(name = "document_data", columnDefinition = "json")
     private String documentData;
+
+    public String getSubmissionKey() {
+        return submissionKey;
+    }
 
     protected DeliverableVersion() {
     }
@@ -91,7 +99,8 @@ public class DeliverableVersion extends TenantEntity {
     }
 
     /** Fige la version : elle reçoit son numéro, sa date et son auteur. */
-    public void submit(int number, Instant at, UUID byMemberId) {
+    public void submit(int number, Instant at, UUID byMemberId, String submissionKey) {
+        this.submissionKey = submissionKey;
         this.number = number;
         this.submittedAt = at;
         this.submittedByMemberId = byMemberId;

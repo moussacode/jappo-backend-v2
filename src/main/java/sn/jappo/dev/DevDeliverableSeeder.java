@@ -88,14 +88,14 @@ public class DevDeliverableSeeder implements ApplicationRunner {
             if (agri != null) {
                 service.submit(fatou, agri.getId(), problem, text("""
                         Les maraîchers de Thiès perdent jusqu'à 30 % de leur récolte faute de débouchés rapides vers Dakar.
-                        Les restaurants, eux, peinent à trouver des légumes frais livrés à heure fixe."""));
+                        Les restaurants, eux, peinent à trouver des légumes frais livrés à heure fixe."""), null);
             }
 
             // SunuPay : correction demandée, puis un échange dans le fil
             Enrollment sunu = enrollment(cohort, "SunuPay");
             CurrentMember cheikh = as(org.getId(), "cheikh.diop@fabrique360.test", MemberRole.PARTICIPANT);
             if (sunu != null) {
-                service.submit(cheikh, sunu.getId(), problem, text("Les commerçants n'ont pas de moyen simple d'encaisser par mobile."));
+                service.submit(cheikh, sunu.getId(), problem, text("Les commerçants n'ont pas de moyen simple d'encaisser par mobile."), null);
                 service.requestChanges(coach, sunu.getId(), problem,
                         "Bonne piste. Précisez la cible (quels commerçants, où ?) et chiffrez le problème avec vos entretiens.", null);
                 service.comment(cheikh, sunu.getId(), problem, "Merci ! Je reprends avec les 12 entretiens du marché Sandaga.", null);
@@ -107,7 +107,7 @@ public class DevDeliverableSeeder implements ApplicationRunner {
             if (teranga != null) {
                 service.submit(ndeye, teranga.getId(), problem, text("""
                         En zone rurale, 6 femmes enceintes sur 10 ne font pas les 4 consultations prénatales recommandées,
-                        faute de rappels et de transport. Source : enquête menée dans 3 postes de santé de Kaolack."""));
+                        faute de rappels et de transport. Source : enquête menée dans 3 postes de santé de Kaolack."""), null);
                 service.approve(coach, teranga.getId(), problem, "Problème clair, chiffré et sourcé. Bravo.");
             }
 
@@ -120,7 +120,7 @@ public class DevDeliverableSeeder implements ApplicationRunner {
                         "segments", "Autoconstructeurs de la banlieue de Dakar ; petites entreprises du BTP.",
                         "channels", "Dépôts de quartier, WhatsApp, chantiers de démonstration.",
                         "revenues", "Vente au mille ; livraison payante.",
-                        "partners", "Collecteurs de plastique, mairies, quincailleries.")));
+                        "partners", "Collecteurs de plastique, mairies, quincailleries.")), null);
             }
             log.info("[démo] livrables créés dans la Cohorte 2026-B.");
             return null;

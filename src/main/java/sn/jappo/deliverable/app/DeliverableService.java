@@ -265,8 +265,15 @@ public class DeliverableService {
      * de la requête ; pour un texte ou un document, à défaut, du brouillon. Le brouillon disparaît.
      */
     @Transactional
-    public View submit(CurrentMember current, UUID enrollmentId, UUID activityId, Content content) {
+    public View submit(CurrentMember current, UUID enrollmentId, UUID activityId, Content content, String submissionKey) {
         Context c = context(current, enrollmentId, activityId);
+        String key = submissionKey == null || submissionKey.isBlank() ? null : submissionKey.strip();
+        if (key != null && key.length() > 64) throw ApiException.invalid("Idempotency-Key", "SIZE", "Clé d'envoi trop longue.");
+        // Même clé déjà reçue (nouvel essai après une coupure) : le rendu a eu lieu, on le renvoie
+        if (key != null) {
+            Deliverable known = deliverables.findByEnrollmentIdAndCohortActivityId(c.enrollment().getId(), c.activity().getId()).orElse(null);
+            if (known != null && versions.findByDeliverableIdAndSubmissionKey(known.getId(), key).isPresent()) return view(c);
+        }
         requireHolderCanSubmit(c);
         Deliverable d = findOrCreate(c);
         d.submitted();
@@ -292,7 +299,7 @@ public class DeliverableService {
             versions.flush();
         }
         int number = versions.lastNumber(d.getId()) + 1;
-        version.submit(number, clock.instant(), current.memberId());
+        version.submit(number, clock.instant(), current.memberId(), key);
         versions.save(version);
         deliverables.flush();
         versions.flush();

@@ -22,6 +22,11 @@ class DeliverableFlowTest extends IntegrationTest {
 
     private static final String BMC = "0193f000-0000-7000-8000-000000000001";
 
+    @org.springframework.beans.factory.annotation.Autowired
+    private sn.jappo.file.app.FileJanitor janitor;
+    @org.springframework.beans.factory.annotation.Autowired
+    private org.springframework.jdbc.core.JdbcTemplate jdbc;
+
     private Account admin;
     private Account coach;
     private Account fatou;
@@ -137,6 +142,59 @@ class DeliverableFlowTest extends IntegrationTest {
         get(admin, path, 200);
         // Une activité sans livrable n'a pas de livrable
         get(fatou, "/enrollments/" + enrollment + "/deliverables/" + activity("Atelier"), 404);
+    }
+
+    @Test
+    void un_nouvel_essai_avec_la_meme_cle_ne_cree_pas_de_seconde_version() throws Exception {
+        String path = "/enrollments/" + enrollment + "/deliverables/" + activity("Problème");
+        String key = UUID.randomUUID().toString();
+        var first = postRequest(org(fatou, path + "/submissions")).header("Idempotency-Key", key);
+        assertThat(read(perform(first, fatou.accessToken(), "{\"text\":\"Version 1\"}", 201)).get("versions").size()).isEqualTo(1);
+
+        // La réponse s'est perdue, l'écran renvoie la même demande : pas de 409, pas de version 2
+        var again = postRequest(org(fatou, path + "/submissions")).header("Idempotency-Key", key);
+        JsonNode replay = read(perform(again, fatou.accessToken(), "{\"text\":\"Version 1\"}", 201));
+        assertThat(replay.get("versions").size()).isEqualTo(1);
+        assertThat(replay.get("status").asString()).isEqualTo("SUBMITTED");
+
+        // Une autre clé, c'est un autre rendu : refusé tant que le coach n'a pas répondu
+        var other = postRequest(org(fatou, path + "/submissions")).header("Idempotency-Key", UUID.randomUUID().toString());
+        perform(other, fatou.accessToken(), "{\"text\":\"Version 2\"}", 409);
+        var tooLong = postRequest(org(fatou, path + "/submissions")).header("Idempotency-Key", "x".repeat(65));
+        perform(tooLong, fatou.accessToken(), "{\"text\":\"Version 2\"}", 422);
+    }
+
+    @Test
+    void les_fichiers_jamais_joints_sont_supprimes_au_bout_d_une_semaine() throws Exception {
+        byte[] pdf = "%PDF-1.4\n1 0 obj << /Type /Catalog >> endobj\ntrailer << /Root 1 0 R >>\n%%EOF\n".getBytes(StandardCharsets.US_ASCII);
+        String pitch = "/enrollments/" + enrollment + "/deliverables/" + activity("Pitch");
+        String kept = upload(fatou, "pitch.pdf", pdf, 201).get("id").asString();
+        String abandoned = upload(fatou, "brouillon.pdf", pdf, 201).get("id").asString();
+        post(fatou, pitch + "/submissions",
+                "{\"fileId\":\"%s\"}".formatted(kept), 201);
+
+        // Le lendemain, rien ne bouge : on laisse le temps de finir ce qui est commencé
+        clock.advance(Duration.ofDays(1));
+        janitor.purgeAbandoned();
+        assertThat(fileExists(abandoned)).isTrue();
+
+        clock.advance(Duration.ofDays(7));
+        assertThat(janitor.purgeAbandoned()).isPositive();
+        assertThat(fileExists(abandoned)).isFalse();
+        assertThat(fileExists(kept)).isTrue();
+        coach = reconnect(coach);
+        perform(getRequest(org(coach, pitch + "/versions/1/file")),
+                coach.accessToken(), null, 200);
+    }
+
+    @Test
+    void le_menage_connait_toutes_les_tables_qui_pointent_vers_un_fichier() {
+        var declared = sn.jappo.file.app.FileJanitor.REFERENCES.stream().map(r -> r[0] + "." + r[1]).sorted().toList();
+        var actual = jdbc.queryForList("""
+                SELECT DISTINCT CONCAT(TABLE_NAME, '.', COLUMN_NAME) FROM information_schema.KEY_COLUMN_USAGE
+                WHERE TABLE_SCHEMA = DATABASE() AND REFERENCED_TABLE_NAME = 'stored_file' AND REFERENCED_COLUMN_NAME = 'id'
+                ORDER BY 1""", String.class);
+        assertThat(declared).isEqualTo(actual);
     }
 
     @Test
@@ -270,6 +328,10 @@ class DeliverableFlowTest extends IntegrationTest {
     private static JsonNode read(MvcResult result) throws Exception {
         String body = result.getResponse().getContentAsString();
         return body.isEmpty() ? null : JSON.readTree(body);
+    }
+
+    private boolean fileExists(String id) {
+        return jdbc.queryForObject("SELECT COUNT(*) FROM stored_file WHERE id = UUID_TO_BIN(?)", Integer.class, id) == 1;
     }
 
     private static String id(JsonNode node) {

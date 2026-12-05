@@ -33,6 +33,8 @@ public final class DeliverableRepositories {
 
         Optional<DeliverableVersion> findByDeliverableIdAndNumberIsNull(UUID deliverableId);
 
+        Optional<DeliverableVersion> findByDeliverableIdAndSubmissionKey(UUID deliverableId, String submissionKey);
+
         @Query("select coalesce(max(v.number), 0) from DeliverableVersion v where v.deliverableId = :deliverableId")
         int lastNumber(UUID deliverableId);
     }
