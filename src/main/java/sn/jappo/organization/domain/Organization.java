@@ -63,6 +63,10 @@ public class Organization extends BaseEntity {
     @Column(nullable = false, length = 64)
     private String timezone = "Africa/Dakar";
 
+    /** Langue des invitations et des comptes qu'elles créent, quand rien d'autre ne la précise. */
+    @Column(name = "default_locale", nullable = false, length = 10)
+    private String defaultLocale = "fr";
+
     @Column(name = "stalled_threshold_days", nullable = false)
     private short stalledThresholdDays = 21;
 
@@ -101,6 +105,10 @@ public class Organization extends BaseEntity {
     }
 
     public void setLogo(UUID fileId) { this.logoFileId = fileId; }
+
+    public void setDefaultLocale(String locale) { this.defaultLocale = locale; }
+
+    public String getDefaultLocale() { return defaultLocale; }
 
     public void updateThresholds(int stalledThresholdDays, int reviewDelayDays) {
         this.stalledThresholdDays = (short) stalledThresholdDays;

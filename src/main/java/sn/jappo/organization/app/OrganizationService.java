@@ -1,5 +1,6 @@
 package sn.jappo.organization.app;
 
+import sn.jappo.shared.i18n.Languages;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.Transactional;
@@ -35,7 +36,7 @@ public class OrganizationService {
     public record ProfileUpdate(String name, String description, String email, String phone, String website,
                                 String countryCode, String city, String timezone,
                                 Integer stalledThresholdDays, Integer reviewDelayDays,
-                                String type, Integer foundedYear, String linkedinUrl, String address) {
+                                String type, Integer foundedYear, String linkedinUrl, String address, String defaultLocale) {
     }
 
     public static final long MAX_LOGO_BYTES = 2L * 1024 * 1024;
@@ -63,7 +64,7 @@ public class OrganizationService {
      * structure créée est supprimée. À appeler hors transaction.
      */
     public Organization createWithAdmin(String name, UUID adminUserId) {
-        Organization organization = transaction.execute(s -> organizations.save(new Organization(name, uniqueSlug(name))));
+        Organization organization = transaction.execute(s -> organizations.save(withLanguage(new Organization(name, uniqueSlug(name)))));
         try {
             TenantContext.callAs(organization.getId(), () ->
                     transaction.execute(s -> members.save(new Member(adminUserId, MemberRole.ADMIN, clock.instant()))));
@@ -116,6 +117,11 @@ public class OrganizationService {
                     "Le délai de retour doit être compris entre " + Organization.REVIEW_MIN + " et " + Organization.REVIEW_MAX + " jours.");
         }
         organization.updateThresholds(stalled, review);
+        if (update.defaultLocale() != null) {
+            String language = Languages.normalize(update.defaultLocale());
+            if (language == null) throw ApiException.invalid("defaultLocale", "UNSUPPORTED", "Langue non prise en charge.");
+            organization.setDefaultLocale(language);
+        }
         return organization;
     }
 
@@ -186,5 +192,11 @@ public class OrganizationService {
         String slug = base;
         for (int i = 2; organizations.existsBySlug(slug); i++) slug = base + "-" + i;
         return slug;
+    }
+
+    /** Une structure créée prend la langue de la personne qui l'inscrit. */
+    private static Organization withLanguage(Organization organization) {
+        organization.setDefaultLocale(Languages.current());
+        return organization;
     }
 }

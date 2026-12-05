@@ -103,6 +103,7 @@ public class AuthService {
         }
         UserAccount created = transaction.execute(s -> {
             UserAccount user = new UserAccount(email, account.firstName(), account.lastName());
+            user.setLocale(sn.jappo.shared.i18n.Languages.current());
             user.setPasswordHash(encoder.encode(account.password()));
             return users.save(user);
         });

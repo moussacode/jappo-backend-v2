@@ -261,6 +261,7 @@ public class InvitationService {
                 }
                 passwordPolicy.check(newAccount.password(), invitation.getEmail());
                 user = new UserAccount(invitation.getEmail(), newAccount.firstName(), newAccount.lastName());
+                user.setLocale(sn.jappo.shared.i18n.Languages.current());
                 user.setPasswordHash(encoder.encode(newAccount.password()));
                 users.save(user);
                 created = true;

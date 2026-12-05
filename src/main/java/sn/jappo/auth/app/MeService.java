@@ -1,5 +1,6 @@
 package sn.jappo.auth.app;
 
+import sn.jappo.shared.i18n.Languages;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -39,9 +40,16 @@ public class MeService {
     }
 
     @Transactional
-    public UserAccount rename(UUID userId, String firstName, String lastName) {
+    public UserAccount update(UUID userId, String firstName, String lastName, String locale) {
         UserAccount user = users.findById(userId).orElseThrow(ApiException::notFound);
-        user.rename(firstName, lastName);
+        if (firstName != null || lastName != null) {
+            user.rename(firstName == null ? user.getFirstName() : firstName, lastName == null ? user.getLastName() : lastName);
+        }
+        if (locale != null) {
+            String language = Languages.normalize(locale);
+            if (language == null) throw ApiException.invalid("locale", "UNSUPPORTED", "Langue non prise en charge.");
+            user.setLocale(language);
+        }
         return user;
     }
 

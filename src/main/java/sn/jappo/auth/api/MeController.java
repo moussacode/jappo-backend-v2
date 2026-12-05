@@ -49,7 +49,7 @@ public class MeController {
     @PatchMapping
     public MeResponse update(@Valid @RequestBody UpdateMeRequest body) {
         UUID userId = CurrentUser.require().id();
-        me.rename(userId, body.firstName(), body.lastName());
+        me.update(userId, body.firstName(), body.lastName(), body.locale());
         return MeResponse.of(me.me(userId));
     }
 

@@ -90,6 +90,11 @@ public class UserAccount extends BaseEntity {
         this.lastName = lastName.strip();
     }
 
+    /** Langue de l'interface, des emails et des notifications (code déjà vérifié). */
+    public void setLocale(String locale) {
+        this.locale = locale;
+    }
+
     public void promoteToSuperAdmin() {
         this.platformRole = PlatformRole.SUPER_ADMIN;
     }

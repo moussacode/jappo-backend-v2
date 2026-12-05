@@ -2,6 +2,7 @@ package sn.jappo.auth.api.dto;
 
 import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 import sn.jappo.auth.app.AccountMemberships;
 import sn.jappo.auth.app.MeService;
@@ -34,7 +35,11 @@ public final class AuthDtos {
     public record ResetPasswordRequest(@NotBlank @Size(max = 100) String token, @NotBlank @Size(max = 128) String password) {
     }
 
-    public record UpdateMeRequest(@NotBlank @Size(max = 100) String firstName, @NotBlank @Size(max = 100) String lastName) {
+    /** Champs facultatifs : null laisse tel quel. */
+    public record UpdateMeRequest(@Size(max = 100) @Pattern(regexp = "(?s).*\\S.*", message = "Indiquez votre prénom.") String firstName,
+                                  @Size(max = 100) @Pattern(regexp = "(?s).*\\S.*", message = "Indiquez votre nom.") String lastName,
+                                  /** Langue : fr ou en. */
+                                  @Size(max = 10) String locale) {
     }
 
     public record ChangePasswordRequest(@NotBlank @Size(max = 128) String currentPassword,

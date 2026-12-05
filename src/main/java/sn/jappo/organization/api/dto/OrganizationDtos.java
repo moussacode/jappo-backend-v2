@@ -38,12 +38,13 @@ public final class OrganizationDtos {
     public record OrganizationResponse(UUID id, String name, String slug, String description, String email, String phone,
                                        String website, String countryCode, String city, String timezone,
                                        int stalledThresholdDays, int reviewDelayDays, Organization.Type type,
-                                       Integer foundedYear, String linkedinUrl, String address, boolean hasLogo) {
+                                       Integer foundedYear, String linkedinUrl, String address, boolean hasLogo,
+                                       String defaultLocale) {
         public static OrganizationResponse of(Organization o) {
             return new OrganizationResponse(o.getId(), o.getName(), o.getSlug(), o.getDescription(), o.getEmail(),
                     o.getPhone(), o.getWebsite(), o.getCountryCode(), o.getCity(), o.getTimezone(),
                     o.getStalledThresholdDays(), o.getReviewDelayDays(), o.getType(), o.getFoundedYear(), o.getLinkedinUrl(),
-                    o.getAddress(), o.getLogoFileId() != null);
+                    o.getAddress(), o.getLogoFileId() != null, o.getDefaultLocale());
         }
     }
 
@@ -63,7 +64,9 @@ public final class OrganizationDtos {
             /** 0 : effacer. */
             Integer foundedYear,
             @Size(max = 255) @Pattern(regexp = "^$|^https?://.*", message = "L'adresse doit commencer par http:// ou https://.") String linkedinUrl,
-            @Size(max = 255) String address) {
+            @Size(max = 255) String address,
+            /** fr ou en. */
+            @Size(max = 10) String defaultLocale) {
     }
 
     public record LogoRequest(@NotNull UUID fileId) {

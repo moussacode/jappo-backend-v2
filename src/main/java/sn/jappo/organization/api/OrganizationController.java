@@ -52,7 +52,7 @@ public class OrganizationController {
         return OrganizationResponse.of(organizations.update(new OrganizationService.ProfileUpdate(body.name(),
                 body.description(), body.email(), body.phone(), body.website(), body.countryCode(), body.city(),
                 body.timezone(), body.stalledThresholdDays(), body.reviewDelayDays(), body.type(), body.foundedYear(),
-                body.linkedinUrl(), body.address())));
+                body.linkedinUrl(), body.address(), body.defaultLocale())));
     }
 
     @Operation(summary = "Changer le logo", description = "Admin. Image PNG, JPEG ou WebP déjà téléversée, 2 Mo au plus.")

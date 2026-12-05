@@ -15,6 +15,7 @@ Sources : `docs/produit.md` (rôles, parcours, droits) et `docs/modele-donnees.m
 | Actions | Une transition d'état est un `POST` sur un sous-chemin verbal : `/approve`, `/promote`, `/close`. Jamais un `PATCH` du champ `status`. |
 | JSON | `camelCase`. Les propriétés inconnues sont **refusées** (400), pour qu'une faute de frappe ne passe pas en silence. |
 | Identifiants | UUID en texte (`"0193f6c2-…"`). |
+| Langue | L'écran envoie toujours `Accept-Language` (`fr` ou `en`) : langue des messages renvoyés, et d'un compte ou d'une structure créés par la requête. Les codes (`status`, `code` d'erreur…) ne changent jamais avec la langue. |
 | Dates | Instants en ISO 8601 UTC (`2026-11-20T10:00:00Z`) ; dates sans heure en `YYYY-MM-DD`, dans le fuseau de la structure. |
 | Valeurs calculées | Renvoyées dans les réponses (`status`, `progress`, `currentStep`…), jamais acceptées en entrée. |
 | Méthodes | `GET` lit ; `POST` crée ou déclenche une action ; `PATCH` modifie partiellement ; `PUT` remplace un ensemble (liste de coachs, brouillon) ; `DELETE` retire. |
@@ -231,7 +232,7 @@ Sauf indication, les chemins commencent par `/api/v1/orgs/{orgId}`. Dans la colo
 | GET | `/invitations/{token}` | P | Informations de l'invitation (structure, rôle, cohorte) |
 | POST | `/invitations/{token}/accept` | P ou U | Crée le compte si besoin, crée le membre, et pour un entrepreneur le projet et sa participation |
 | GET | `/me` | U | Profil et liste des structures (rôle dans chacune) |
-| PATCH | `/me` | U | Nom, prénom, langue |
+| PATCH | `/me` | U | Nom, prénom, langue (`locale` : `fr` ou `en`) ; null : inchangé |
 | POST | `/me/password` | U | Changer de mot de passe (ancien requis) ; révoque les autres sessions |
 | GET, PUT | `/me/notification-preferences` | U | Préférences par type d'événement |
 | GET | `/document-templates` | U | Modèles de documents (BMC, business plan, pitch deck) et leur définition |
@@ -243,7 +244,7 @@ Sauf indication, les chemins commencent par `/api/v1/orgs/{orgId}`. Dans la colo
 | Méthode | Chemin | Droits | Rôle |
 |---|---|---|---|
 | GET | `` (la structure) | M | Profil (dont `type`, `foundedYear`, `address`, `linkedinUrl`, `hasLogo`), fuseau, seuils d'alerte |
-| PATCH | `` | A | Profil, fuseau, `stalledThresholdDays`, `reviewDelayDays` ; null : inchangé, chaîne vide : effacé, `foundedYear` 0 : effacé. `type` : `INCUBATOR`, `ACCELERATOR`, `TIERS_LIEU`, `NGO`, `UNIVERSITY`, `PUBLIC`, `OTHER` |
+| PATCH | `` | A | Profil, fuseau, `stalledThresholdDays`, `reviewDelayDays` ; null : inchangé, chaîne vide : effacé, `foundedYear` 0 : effacé. `type` : `INCUBATOR`, `ACCELERATOR`, `TIERS_LIEU`, `NGO`, `UNIVERSITY`, `PUBLIC`, `OTHER`. `defaultLocale` (`fr`, `en`) : langue des invitations |
 | PUT | `/logo` | A | Remplacer le logo (image PNG, JPEG ou WebP déjà téléversée, 2 Mo au plus) |
 | DELETE | `/logo` | A | Retirer le logo |
 | GET | `/logo` | M | L'image du logo (`organizationHasLogo` dans `/me` dit s'il existe) |
