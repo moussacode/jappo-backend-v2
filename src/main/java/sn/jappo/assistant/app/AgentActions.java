@@ -78,6 +78,10 @@ public class AgentActions {
     private static final DateTimeFormatter WHEN = DateTimeFormatter.ofPattern("EEEE d MMMM 'à' HH'h'mm", Locale.FRENCH);
     private static final DateTimeFormatter DAY = DateTimeFormatter.ofPattern("d MMMM yyyy", Locale.FRENCH);
     private static final Pattern EMAIL = Pattern.compile("^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$");
+    /** Un identifiant technique (UUID), seul ou entre parenthèses avec son libellé : « (activité 01a2…) ». */
+    private static final Pattern TECHNICAL_ID = Pattern.compile(
+            "\\s*\\((?:[^()]*?\\s)?[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}\\)"
+                    + "|\\s*[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}");
 
     private final MeetingService meetings;
     private final ChatService chat;
@@ -476,8 +480,9 @@ public class AgentActions {
         }
     }
 
+    /** Un texte destiné à des personnes : les identifiants techniques que le modèle y aurait laissés sont retirés. */
     private static String text(JsonNode a, String field, boolean required, int max) {
-        String value = a.path(field).asString("").strip();
+        String value = TECHNICAL_ID.matcher(a.path(field).asString("")).replaceAll("").strip();
         if (value.isEmpty()) {
             if (required) throw new Invalid(field + " est obligatoire.");
             return null;

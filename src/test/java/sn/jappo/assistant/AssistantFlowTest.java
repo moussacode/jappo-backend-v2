@@ -100,7 +100,8 @@ class AssistantFlowTest extends IntegrationTest {
                 .withHour(10).withMinute(0).toString().substring(0, 16);
         llm.nextCalls = java.util.List.of(
                 new sn.jappo.assistant.app.LlmClient.ToolCall("c1", "planifier_seance",
-                        "{\"titre\":\"Atelier pitch\",\"debut\":\"" + start + "\",\"duree_minutes\":90,\"cohorte_id\":\"" + cohortA + "\"}"),
+                        // Un identifiant laissé par le modèle dans un texte lu par des personnes est retiré
+                        "{\"titre\":\"Atelier pitch (activité 01a2144c-3a57-7971-85ec-996b44e1eb86)\",\"debut\":\"" + start + "\",\"duree_minutes\":90,\"cohorte_id\":\"" + cohortA + "\"}"),
                 new sn.jappo.assistant.app.LlmClient.ToolCall("c2", "inviter_entrepreneur",
                         "{\"email\":\"nouvelle@exemple.sn\",\"cohorte_id\":\"" + cohortA + "\",\"nom_du_projet\":\"Sunu Lait\"}"),
                 new sn.jappo.assistant.app.LlmClient.ToolCall("c3", "planifier_seance", "{\"titre\":\"Sans date\"}"));

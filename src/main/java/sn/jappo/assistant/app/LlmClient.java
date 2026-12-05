@@ -92,14 +92,24 @@ public class LlmClient {
     /** Le fournisseur a refusé avant d'écrire quoi que ce soit : on peut essayer le suivant. */
     private static final class Refused extends RuntimeException {
         final boolean quota;
+        /** Quota de la journée (et non de la minute) : inutile de réessayer avant demain. */
+        final boolean daily;
 
         Refused(String message, boolean quota) {
+            this(message, quota, false);
+        }
+
+        Refused(String message, boolean quota, boolean daily) {
             super(message, null, false, false);
             this.quota = quota;
+            this.daily = daily;
         }
     }
 
     private static final Duration PAUSE_AFTER_QUOTA = Duration.ofMinutes(5);
+    /** Les fournisseurs disent « per-day » (OpenRouter) ou « per day (TPD/RPD) » (Groq) pour un quota quotidien. */
+    private static final java.util.regex.Pattern DAILY_LIMIT =
+            java.util.regex.Pattern.compile("per[- ]day|\\b[TR]PD\\b", java.util.regex.Pattern.CASE_INSENSITIVE);
 
     private final List<Provider> providers;
     private final boolean reasoning;
@@ -143,6 +153,7 @@ public class LlmClient {
         List<Provider> order = new ArrayList<>(providers.stream().filter(p -> !pausedUntil.getOrDefault(p, Instant.MIN).isAfter(now)).toList());
         if (order.isEmpty()) order.addAll(providers); // tous en pause : on retente quand même
         Refused last = null;
+        boolean allDaily = true;
         for (Provider provider : order) {
             try {
                 Turn turn = call(provider, messages, tools, temperature, onDelta);
@@ -150,12 +161,13 @@ public class LlmClient {
                 return turn;
             } catch (Refused e) {
                 last = e;
+                allDaily &= e.daily;
                 if (e.quota) pausedUntil.put(provider, Instant.now().plus(PAUSE_AFTER_QUOTA));
                 if (order.size() > 1) LOG.warn("Assistant : {} indisponible, essai du fournisseur suivant", provider.host());
             }
         }
-        throw new Unavailable(last.quota && providers.size() == 1
-                ? "Le quota de l'assistant est atteint pour le moment. Réessayez plus tard."
+        throw new Unavailable(allDaily
+                ? "L'assistant a atteint son quota pour aujourd'hui. Il sera de nouveau disponible demain."
                 : last.getMessage());
     }
 
@@ -206,9 +218,10 @@ public class LlmClient {
             String detail = response.body().limit(20).reduce("", (a, b) -> a + b);
             LOG.warn("Assistant : {} a répondu {} : {}", provider.host(), response.statusCode(), detail.length() > 300 ? detail.substring(0, 300) : detail);
             boolean quota = response.statusCode() == 429;
+            boolean daily = quota && DAILY_LIMIT.matcher(detail).find();
             throw new Refused(quota
                     ? "L'assistant est très sollicité. Réessayez dans une minute."
-                    : "L'assistant ne peut pas répondre pour le moment. Réessayez dans un instant.", quota);
+                    : "L'assistant ne peut pas répondre pour le moment. Réessayez dans un instant.", quota, daily);
         }
         StringBuilder full = new StringBuilder();
         Map<Integer, String[]> calls = new TreeMap<>(); // index → {id, name, arguments}
