@@ -35,6 +35,7 @@ import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import sn.jappo.shared.web.Items;
 
 /** Assistant IA (docs/api.md, § 8.9). */
 @RestController
@@ -43,6 +44,10 @@ public class AssistantController {
 
     public record AskRequest(UUID conversationId, @NotBlank @Size(max = 4000) String message, AssistantService.Mode mode,
                              UUID enrollmentId, UUID projectId, UUID activityId, UUID cohortId) {
+    }
+
+    /** Ses conversations, et si l'assistant est disponible (clé configurée). */
+    public record ConversationsResponse(List<ConversationResponse> items, boolean available) {
     }
 
     public record ConversationResponse(UUID id, String title, UUID enrollmentId, UUID activityId, UUID cohortId, Instant lastMessageAt) {
@@ -102,16 +107,16 @@ public class AssistantController {
     @Operation(summary = "Mes conversations", description = "Les 30 plus récentes.")
     @Authorize(Action.ASSISTANT)
     @GetMapping("/assistant/conversations")
-    public Map<String, Object> conversations(@PathVariable UUID orgId) {
-        return Map.of("items", assistant.conversations(CurrentMember.require()).stream().map(ConversationResponse::of).toList(),
-                "available", assistant.available());
+    public ConversationsResponse conversations(@PathVariable UUID orgId) {
+        return new ConversationsResponse(assistant.conversations(CurrentMember.require()).stream().map(ConversationResponse::of).toList(),
+                assistant.available());
     }
 
     @Operation(summary = "Les messages d'une conversation")
     @Authorize(Action.ASSISTANT)
     @GetMapping("/assistant/conversations/{conversationId}")
-    public Map<String, List<MessageResponse>> messages(@PathVariable UUID orgId, @PathVariable UUID conversationId) {
-        return Map.of("items", assistant.messages(CurrentMember.require(), conversationId).stream()
+    public Items<MessageResponse> messages(@PathVariable UUID orgId, @PathVariable UUID conversationId) {
+        return new Items<>(assistant.messages(CurrentMember.require(), conversationId).stream()
                 .map(v -> new MessageResponse(v.message().getId(), v.message().getRole(), v.message().getContent(), v.message().getCreatedAt(),
                         v.actions())).toList());
     }

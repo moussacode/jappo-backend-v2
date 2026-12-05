@@ -38,8 +38,8 @@ import sn.jappo.shared.security.MemberRole;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.List;
-import java.util.Map;
 import java.util.UUID;
+import sn.jappo.shared.web.Items;
 
 /** Messagerie (docs/api.md, § 8.13). */
 @RestController
@@ -103,8 +103,8 @@ public class ChatController {
             + "qui le concernent, ses conversations privées ; avec le nombre de non lus et le dernier message.")
     @Authorize(Action.CHAT)
     @GetMapping("/channels")
-    public Map<String, List<ChannelResponse>> channels(@PathVariable UUID orgId) {
-        return Map.of("items", chat.list(CurrentMember.require()).stream().map(ChannelResponse::of).toList());
+    public Items<ChannelResponse> channels(@PathVariable UUID orgId) {
+        return new Items<>(chat.list(CurrentMember.require()).stream().map(ChannelResponse::of).toList());
     }
 
     @Operation(summary = "Un canal")
@@ -117,8 +117,8 @@ public class ChatController {
     @Operation(summary = "Qui lit ce canal")
     @Authorize(Action.CHAT)
     @GetMapping("/channels/{channelId}/members")
-    public Map<String, List<PersonRef>> members(@PathVariable UUID orgId, @PathVariable UUID channelId) {
-        return Map.of("items", chat.audience(CurrentMember.require(), channelId).stream()
+    public Items<PersonRef> members(@PathVariable UUID orgId, @PathVariable UUID channelId) {
+        return new Items<>(chat.audience(CurrentMember.require(), channelId).stream()
                 .map(p -> PersonRef.of(p.person(), p.role(), p.projectName())).toList());
     }
 
@@ -150,8 +150,8 @@ public class ChatController {
     @Operation(summary = "À qui écrire", description = "Personnes avec qui l'on peut ouvrir une conversation privée.")
     @Authorize(Action.CHAT)
     @GetMapping("/chat/contacts")
-    public Map<String, List<PersonRef>> contacts(@PathVariable UUID orgId) {
-        return Map.of("items", chat.contacts(CurrentMember.require()).stream()
+    public Items<PersonRef> contacts(@PathVariable UUID orgId) {
+        return new Items<>(chat.contacts(CurrentMember.require()).stream()
                 .map(p -> PersonRef.of(p.person(), p.role(), p.projectName())).toList());
     }
 
@@ -167,19 +167,19 @@ public class ChatController {
             + "ou ceux créés, modifiés ou supprimés après `after` (rattrapage en temps réel).")
     @Authorize(Action.CHAT)
     @GetMapping("/channels/{channelId}/messages")
-    public Map<String, List<MessageResponse>> messages(@PathVariable UUID orgId, @PathVariable UUID channelId,
+    public Items<MessageResponse> messages(@PathVariable UUID orgId, @PathVariable UUID channelId,
                                                        @RequestParam(required = false) Instant before,
                                                        @RequestParam(required = false) Instant after,
                                                        @RequestParam(defaultValue = "50") @Min(1) @Max(100) int limit) {
-        return Map.of("items", chat.messages(CurrentMember.require(), channelId, before, after, Math.min(100, Math.max(1, limit)))
+        return new Items<>(chat.messages(CurrentMember.require(), channelId, before, after, Math.min(100, Math.max(1, limit)))
                 .stream().map(MessageResponse::of).toList());
     }
 
     @Operation(summary = "Fichiers et ressources partagés", description = "Les plus récents d'abord.")
     @Authorize(Action.CHAT)
     @GetMapping("/channels/{channelId}/files")
-    public Map<String, List<MessageResponse>> files(@PathVariable UUID orgId, @PathVariable UUID channelId) {
-        return Map.of("items", chat.shared(CurrentMember.require(), channelId).stream().map(MessageResponse::of).toList());
+    public Items<MessageResponse> files(@PathVariable UUID orgId, @PathVariable UUID channelId) {
+        return new Items<>(chat.shared(CurrentMember.require(), channelId).stream().map(MessageResponse::of).toList());
     }
 
     @Operation(summary = "Écrire", description = "Un texte (4 000 caractères au plus), et facultativement un fichier téléversé "

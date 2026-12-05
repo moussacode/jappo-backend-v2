@@ -22,6 +22,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import sn.jappo.shared.web.Items;
 
 /** Mon parcours et activités marquées faites (docs/api.md, § 8.5). */
 @RestController
@@ -43,7 +44,7 @@ public class JourneyController {
     @Operation(summary = "Mon parcours", description = "Projets de l'entrepreneur : chemin, progression, étapes et activités.")
     @Authorize(Action.JOURNEY_VIEW)
     @GetMapping("/my-journey")
-    public Map<String, List<JourneyItem>> journey(@PathVariable UUID orgId) {
+    public Items<JourneyItem> journey(@PathVariable UUID orgId) {
         List<TrackingService.Journey> items = tracking.journey(CurrentMember.require());
         Set<UUID> ids = new HashSet<>();
         items.forEach(j -> {
@@ -55,7 +56,7 @@ public class JourneyController {
         Set<UUID> attached = new HashSet<>();
         items.forEach(j -> attached.addAll(sn.jappo.cohort.api.dto.CohortDtos.resourceIds(j)));
         var refs = resources.refs(attached);
-        return Map.of("items", items.stream().map(j -> JourneyItem.of(j, names, today, true, refs)).toList());
+        return new Items<>(items.stream().map(j -> JourneyItem.of(j, names, today, true, refs)).toList());
     }
 
     @Operation(summary = "Une participation", description = "Projet, porteurs, chemin, progression par étape. Admin, coach de la cohorte, porteur.")

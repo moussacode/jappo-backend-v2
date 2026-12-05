@@ -40,6 +40,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import sn.jappo.shared.web.Items;
 
 /** Cohortes (docs/api.md, § 8.4) et tableau de bord d'un programme (§ 8.3). */
 @RestController
@@ -61,9 +62,9 @@ public class CohortController {
     @Operation(summary = "Cohortes", description = "Admin : toutes ; coach : les siennes. Filtres programId, status.")
     @Authorize(Action.COHORT_VIEW)
     @GetMapping("/cohorts")
-    public Map<String, List<CohortResponse>> list(@PathVariable UUID orgId, @RequestParam(required = false) UUID programId,
+    public Items<CohortResponse> list(@PathVariable UUID orgId, @RequestParam(required = false) UUID programId,
                                                   @RequestParam(required = false) Cohort.Status status) {
-        return Map.of("items", responses(cohorts.list(CurrentMember.require(), programId, status)));
+        return new Items<>(responses(cohorts.list(CurrentMember.require(), programId, status)));
     }
 
     @Operation(summary = "Lancer une cohorte", description = "Nom, dates, coachs ; la cohorte reçoit une copie du contenu du programme.")
@@ -125,12 +126,12 @@ public class CohortController {
     @Operation(summary = "Projets de la cohorte", description = "Progression, étape en cours, retards.")
     @Authorize(Action.COHORT_VIEW)
     @GetMapping("/cohorts/{cohortId}/enrollments")
-    public Map<String, List<EnrollmentResponse>> enrollments(@PathVariable UUID orgId, @PathVariable UUID cohortId) {
+    public Items<EnrollmentResponse> enrollments(@PathVariable UUID orgId, @PathVariable UUID cohortId) {
         List<TrackingService.EnrollmentView> views = tracking.enrollments(CurrentMember.require(), cohortId);
         Set<UUID> ids = new HashSet<>();
         views.forEach(v -> ids.addAll(v.project().holderIds()));
         Map<UUID, People.Person> names = people.of(ids);
-        return Map.of("items", views.stream().map(v -> EnrollmentResponse.of(v, names)).toList());
+        return new Items<>(views.stream().map(v -> EnrollmentResponse.of(v, names)).toList());
     }
 
     @Operation(summary = "Ajuster une échéance", description = "Date propre à la cohorte ; null pour revenir au début + N jours.")

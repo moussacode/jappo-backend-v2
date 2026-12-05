@@ -32,6 +32,7 @@ import sn.jappo.shared.security.CurrentMember;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import sn.jappo.shared.web.Items;
 
 /** Programmes de la structure (docs/api.md, § 8.3). */
 @RestController
@@ -51,9 +52,9 @@ public class ProgramController {
     @Operation(summary = "Programmes", description = "Dans l'ordre de leur chaîne (barre latérale). archived=true : les archivés.")
     @Authorize(Action.PROGRAM_VIEW)
     @GetMapping
-    public Map<String, List<ProgramSummaryResponse>> list(@PathVariable UUID orgId,
+    public Items<ProgramSummaryResponse> list(@PathVariable UUID orgId,
                                                           @RequestParam(defaultValue = "false") boolean archived) {
-        return Map.of("items", programs.list(archived).stream().map(ProgramSummaryResponse::of).toList());
+        return new Items<>(programs.list(archived).stream().map(ProgramSummaryResponse::of).toList());
     }
 
     @Operation(summary = "Créer un programme")

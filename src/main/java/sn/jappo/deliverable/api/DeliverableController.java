@@ -42,6 +42,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import sn.jappo.shared.web.Items;
 
 /**
  * Livrables (docs/api.md, § 8.6). Un livrable se désigne par sa participation et son activité :
@@ -73,10 +74,10 @@ public class DeliverableController {
             + "réouvertures et commentaires de l'équipe, du plus récent au plus ancien (6 au plus). Porteurs, coachs de la cohorte, admin.")
     @Authorize(Action.DELIVERABLE_VIEW)
     @GetMapping("/enrollments/{enrollmentId}/feedback")
-    public Map<String, List<FeedbackResponse>> feedback(@PathVariable UUID orgId, @PathVariable UUID enrollmentId) {
+    public Items<FeedbackResponse> feedback(@PathVariable UUID orgId, @PathVariable UUID enrollmentId) {
         List<DeliverableService.Feedback> list = service.recentFeedback(CurrentMember.require(), enrollmentId, 6);
         Map<UUID, People.Person> names = people.of(list.stream().map(DeliverableService.Feedback::authorMemberId).collect(java.util.stream.Collectors.toSet()));
-        return Map.of("items", list.stream().map(f -> new FeedbackResponse(f.activityId(), f.activityTitle(), f.kind(), f.body(),
+        return new Items<>(list.stream().map(f -> new FeedbackResponse(f.activityId(), f.activityTitle(), f.kind(), f.body(),
                 DeliverableDtos.Person.of(f.authorMemberId(), names), f.at())).toList());
     }
 
@@ -170,10 +171,10 @@ public class DeliverableController {
     @Operation(summary = "Fil du livrable", description = "Messages et décisions, du plus ancien au plus récent.")
     @Authorize(Action.DELIVERABLE_VIEW)
     @GetMapping(BASE + "/comments")
-    public Map<String, List<CommentResponse>> comments(@PathVariable UUID orgId, @PathVariable UUID enrollmentId, @PathVariable UUID activityId) {
+    public Items<CommentResponse> comments(@PathVariable UUID orgId, @PathVariable UUID enrollmentId, @PathVariable UUID activityId) {
         CurrentMember me = CurrentMember.require();
         List<DeliverableComment> thread = service.comments(me, enrollmentId, activityId);
-        return Map.of("items", thread(thread, me));
+        return new Items<>(thread(thread, me));
     }
 
     @Operation(summary = "Commenter", description = "Peut citer une version (versionNumber).")
@@ -209,8 +210,8 @@ public class DeliverableController {
     @Operation(summary = "Livrables à relire d'une cohorte", description = "Rendus en attente de retour, du plus ancien au plus récent.")
     @Authorize(Action.COHORT_VIEW)
     @GetMapping("/cohorts/{cohortId}/reviews")
-    public Map<String, List<ReviewItem>> reviews(@PathVariable UUID orgId, @PathVariable UUID cohortId) {
-        return Map.of("items", service.reviews(CurrentMember.require(), cohortId).stream().map(ReviewItem::of).toList());
+    public Items<ReviewItem> reviews(@PathVariable UUID orgId, @PathVariable UUID cohortId) {
+        return new Items<>(service.reviews(CurrentMember.require(), cohortId).stream().map(ReviewItem::of).toList());
     }
 
     // ------------------------------------------------------------------ interne

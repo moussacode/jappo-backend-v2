@@ -34,9 +34,9 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.Comparator;
 import java.util.List;
-import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import sn.jappo.shared.web.Items;
 
 /** Séances (docs/api.md, § 8.8). */
 @RestController
@@ -114,7 +114,7 @@ public class MeetingController {
             + "un entrepreneur, celles où il est invité.")
     @Authorize(Action.MEETING_VIEW)
     @GetMapping("/meetings")
-    public Map<String, List<MeetingResponse>> list(@PathVariable UUID orgId,
+    public Items<MeetingResponse> list(@PathVariable UUID orgId,
                                                    @RequestParam(required = false) Instant from,
                                                    @RequestParam(required = false) Instant to,
                                                    @RequestParam(required = false) UUID cohortId,
@@ -122,7 +122,7 @@ public class MeetingController {
         if (from != null && to != null && (!to.isAfter(from) || Duration.between(from, to).compareTo(MAX_RANGE) > 0)) {
             throw ApiException.invalid("to", "RANGE", "La période doit être positive et ne pas dépasser 18 mois.");
         }
-        return Map.of("items", meetings.list(CurrentMember.require(), from, to, cohortId, enrollmentId).stream()
+        return new Items<>(meetings.list(CurrentMember.require(), from, to, cohortId, enrollmentId).stream()
                 .map(MeetingController::response).toList());
     }
 
@@ -130,10 +130,10 @@ public class MeetingController {
             + "cohorte, ou du seul projet choisi ; sans la personne qui planifie.")
     @Authorize(Action.MEETING_PLAN)
     @GetMapping("/meetings/candidates")
-    public Map<String, List<CandidateResponse>> candidates(@PathVariable UUID orgId,
+    public Items<CandidateResponse> candidates(@PathVariable UUID orgId,
                                                            @RequestParam(required = false) UUID cohortId,
                                                            @RequestParam(required = false) UUID enrollmentId) {
-        return Map.of("items", meetings.candidates(CurrentMember.require(), cohortId, enrollmentId).stream()
+        return new Items<>(meetings.candidates(CurrentMember.require(), cohortId, enrollmentId).stream()
                 .map(c -> new CandidateResponse(c.person().memberId(), c.person().firstName(), c.person().lastName(), c.role(),
                         c.projectName()))
                 .toList());
@@ -217,22 +217,22 @@ public class MeetingController {
             + "l'admin et les coachs attendus à la séance.")
     @Authorize(Action.MEETING_JOIN)
     @GetMapping("/meetings/{meetingId}/guests")
-    public Map<String, List<GuestResponse>> guests(@PathVariable UUID orgId, @PathVariable UUID meetingId) {
-        return Map.of("items", meetings.guests(CurrentMember.require(), meetingId).stream().map(GuestResponse::of).toList());
+    public Items<GuestResponse> guests(@PathVariable UUID orgId, @PathVariable UUID meetingId) {
+        return new Items<>(meetings.guests(CurrentMember.require(), meetingId).stream().map(GuestResponse::of).toList());
     }
 
     @Operation(summary = "Faire entrer", description = "Admettre une personne qui attend à la porte.")
     @Authorize(Action.MEETING_JOIN)
     @PostMapping("/meetings/{meetingId}/guests/{guestId}/admit")
-    public Map<String, List<GuestResponse>> admit(@PathVariable UUID orgId, @PathVariable UUID meetingId, @PathVariable UUID guestId) {
-        return Map.of("items", meetings.decide(CurrentMember.require(), meetingId, guestId, true).stream().map(GuestResponse::of).toList());
+    public Items<GuestResponse> admit(@PathVariable UUID orgId, @PathVariable UUID meetingId, @PathVariable UUID guestId) {
+        return new Items<>(meetings.decide(CurrentMember.require(), meetingId, guestId, true).stream().map(GuestResponse::of).toList());
     }
 
     @Operation(summary = "Refuser l'entrée")
     @Authorize(Action.MEETING_JOIN)
     @PostMapping("/meetings/{meetingId}/guests/{guestId}/refuse")
-    public Map<String, List<GuestResponse>> refuse(@PathVariable UUID orgId, @PathVariable UUID meetingId, @PathVariable UUID guestId) {
-        return Map.of("items", meetings.decide(CurrentMember.require(), meetingId, guestId, false).stream().map(GuestResponse::of).toList());
+    public Items<GuestResponse> refuse(@PathVariable UUID orgId, @PathVariable UUID meetingId, @PathVariable UUID guestId) {
+        return new Items<>(meetings.decide(CurrentMember.require(), meetingId, guestId, false).stream().map(GuestResponse::of).toList());
     }
 
     @Operation(summary = "Invités par email", description = "Remplace la liste : les nouvelles adresses reçoivent leur lien personnel, "

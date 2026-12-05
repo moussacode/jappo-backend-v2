@@ -15,7 +15,7 @@ import sn.jappo.shared.error.ApiException;
 import sn.jappo.shared.security.CurrentUser;
 
 import java.util.List;
-import java.util.Map;
+import sn.jappo.shared.web.Items;
 
 /** Préférences de notification (docs/api.md, § 8.2) : propres au compte, valables dans toutes ses structures. */
 @RestController
@@ -44,20 +44,20 @@ public class NotificationPreferenceController {
 
     @Operation(summary = "Mes préférences de notification", description = "Chaque type : dans JAPPO, par email.")
     @GetMapping
-    public Map<String, List<PreferenceResponse>> get() {
+    public Items<PreferenceResponse> get() {
         return respond(service.preferences(CurrentUser.require().id()));
     }
 
     @Operation(summary = "Enregistrer mes préférences de notification")
     @PutMapping
-    public Map<String, List<PreferenceResponse>> update(@Valid @RequestBody UpdateRequest request) {
+    public Items<PreferenceResponse> update(@Valid @RequestBody UpdateRequest request) {
         List<NotificationService.Preference> changes = request.items().stream().map(c -> new NotificationService.Preference(
                 NotificationType.fromCode(c.type()).orElseThrow(() -> ApiException.invalid("type", "UNKNOWN", "Type de notification inconnu.")),
                 c.inApp(), c.email())).toList();
         return respond(service.updatePreferences(CurrentUser.require().id(), changes));
     }
 
-    private static Map<String, List<PreferenceResponse>> respond(List<NotificationService.Preference> list) {
-        return Map.of("items", list.stream().map(PreferenceResponse::of).toList());
+    private static Items<PreferenceResponse> respond(List<NotificationService.Preference> list) {
+        return new Items<>(list.stream().map(PreferenceResponse::of).toList());
     }
 }
