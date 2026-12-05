@@ -18,12 +18,14 @@ class HomeFlowTest extends IntegrationTest {
     private Account admin;
     private Account coach;
     private String cohort;
+    private String program;
+    private String other;
 
     @BeforeEach
     void deuxProgrammes() throws Exception {
         admin = signupAdmin("Accueil");
         coach = invite(admin, "FACILITATOR");
-        String program = id(post(admin, "/programs", "{\"title\":\"Pré-incubation\"}", 201));
+        program = id(post(admin, "/programs", "{\"title\":\"Pré-incubation\"}", 201));
         String step = id(post(admin, "/programs/" + program + "/steps", "{\"title\":\"Idée\"}", 201));
         post(admin, "/steps/" + step + "/activities", "{\"title\":\"Atelier persona\",\"kind\":\"WORKSHOP\",\"dueOffsetDays\":12}", 201);
         post(admin, "/steps/" + step + "/activities", "{\"title\":\"Point individuel\",\"kind\":\"SESSION\",\"dueOffsetDays\":40}", 201);
@@ -34,7 +36,7 @@ class HomeFlowTest extends IntegrationTest {
                 """.formatted(today().minusDays(10), today().plusDays(80), coach.memberId()), 201));
 
         // Un autre programme, sans ce coach
-        String other = id(post(admin, "/programs", "{\"title\":\"Incubation\"}", 201));
+        other = id(post(admin, "/programs", "{\"title\":\"Incubation\"}", 201));
         post(admin, "/programs/" + other + "/steps", "{\"title\":\"Marché\"}", 201);
         post(admin, "/programs/" + other + "/cohorts", """
                 {"name":"Cohorte B","startDate":"%s","plannedEndDate":"%s","facilitatorIds":[]}
@@ -133,5 +135,21 @@ class HomeFlowTest extends IntegrationTest {
 
     private static String id(JsonNode node) {
         return node.get("id").asString();
+    }
+
+    @Test
+    void un_programme_archive_quitte_l_accueil_sauf_ses_cohortes_avec_des_projets_en_cours() throws Exception {
+        joinCohort(cohort, "AgriFresh");
+        post(admin, "/programs/" + other + "/archive", null, 200);
+        post(admin, "/programs/" + program + "/archive", null, 200);
+
+        // Cohorte B (à venir, vide) disparaît ; Cohorte A garde son projet en cours, donc ses alertes
+        JsonNode home = get(admin, "/home", 200);
+        assertThat(home.get("cohorts").size()).isEqualTo(1);
+        assertThat(home.get("cohorts").get(0).get("name").asString()).isEqualTo("Cohorte A");
+        assertThat(home.get("alerts").size()).isEqualTo(1);
+
+        post(admin, "/programs/" + other + "/unarchive", null, 200);
+        assertThat(get(admin, "/home", 200).get("cohorts").size()).isEqualTo(2);
     }
 }

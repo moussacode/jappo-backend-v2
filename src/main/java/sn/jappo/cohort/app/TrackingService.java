@@ -207,6 +207,10 @@ public class TrackingService {
             if (program.isPresent()) visible.add(cohort);
         }
         Map<UUID, List<EnrollmentView>> views = views(visible);
+        // Programme archivé : ses cohortes quittent l'accueil, sauf celles qui ont encore des projets en cours
+        // (leurs livrables à relire et leurs retards ne doivent pas disparaître).
+        visible.removeIf(c -> found.get(c.getProgramId()).orElseThrow().isArchived()
+                && views.getOrDefault(c.getId(), List.of()).stream().noneMatch(v -> v.enrollment().isActive()));
         int stalledThreshold = stalledThreshold();
 
         List<Alert> alerts = new ArrayList<>();
