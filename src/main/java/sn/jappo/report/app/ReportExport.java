@@ -8,9 +8,9 @@ import sn.jappo.report.app.ReportService.Report;
 import sn.jappo.report.app.ReportService.StepRow;
 import sn.jappo.report.app.ReportService.Summary;
 import sn.jappo.shared.export.Csv;
-import sn.jappo.shared.export.Xlsx;
 import sn.jappo.shared.export.Xlsx.Column;
 import sn.jappo.shared.export.Xlsx.Percent;
+import sn.jappo.shared.export.Xlsx;
 
 import java.text.Normalizer;
 import java.time.LocalDate;

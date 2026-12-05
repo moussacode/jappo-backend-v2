@@ -2,9 +2,9 @@ package sn.jappo.cohort.app;
 
 import org.springframework.stereotype.Component;
 import sn.jappo.cohort.domain.Cohort;
-import sn.jappo.shared.security.MemberRole;
 import sn.jappo.shared.error.ApiException;
 import sn.jappo.shared.security.CurrentMember;
+import sn.jappo.shared.security.MemberRole;
 
 /**
  * Politique d'accès du module Cohortes (docs/produit.md, § 6.12) : l'admin voit et gère toutes

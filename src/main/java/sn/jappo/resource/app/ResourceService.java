@@ -6,11 +6,11 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import sn.jappo.file.app.FileService;
 import sn.jappo.file.domain.StoredFile;
-import sn.jappo.shared.security.MemberRole;
 import sn.jappo.resource.domain.Resource;
 import sn.jappo.resource.domain.ResourceRepository;
 import sn.jappo.shared.error.ApiException;
 import sn.jappo.shared.security.CurrentMember;
+import sn.jappo.shared.security.MemberRole;
 
 import java.net.URI;
 import java.net.URISyntaxException;

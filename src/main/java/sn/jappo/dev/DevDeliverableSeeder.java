@@ -18,14 +18,14 @@ import sn.jappo.cohort.domain.CohortRepositories.EnrollmentRepository;
 import sn.jappo.cohort.domain.CohortRepositories.ProjectRepository;
 import sn.jappo.cohort.domain.Enrollment;
 import sn.jappo.cohort.domain.Project;
-import sn.jappo.deliverable.app.DeliverableService;
 import sn.jappo.deliverable.app.DeliverableService.Content;
+import sn.jappo.deliverable.app.DeliverableService;
 import sn.jappo.deliverable.domain.DeliverableRepositories.DeliverableRepository;
 import sn.jappo.organization.domain.Member;
-import sn.jappo.shared.security.MemberRole;
 import sn.jappo.organization.domain.OrganizationRepositories.MemberRepository;
 import sn.jappo.organization.domain.OrganizationRepositories.OrganizationRepository;
 import sn.jappo.shared.security.CurrentMember;
+import sn.jappo.shared.security.MemberRole;
 import sn.jappo.shared.tenant.TenantContext;
 
 import java.util.Map;

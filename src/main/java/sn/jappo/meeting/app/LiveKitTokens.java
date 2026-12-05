@@ -4,7 +4,6 @@ import io.jsonwebtoken.Jwts;
 import io.jsonwebtoken.security.Keys;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
 import javax.crypto.SecretKey;
@@ -37,11 +36,10 @@ public class LiveKitTokens {
     private final String apiKey;
     private final SecretKey secret;
 
-    public LiveKitTokens(@Value("${app.livekit.url:}") String url, @Value("${app.livekit.api-key:}") String apiKey,
-                         @Value("${app.livekit.api-secret:}") String apiSecret) {
-        this.url = url.strip();
-        this.apiKey = apiKey.strip();
-        this.secret = apiSecret.isBlank() ? null : Keys.hmacShaKeyFor(apiSecret.strip().getBytes(StandardCharsets.UTF_8));
+    public LiveKitTokens(LiveKitProperties properties) {
+        this.url = properties.url();
+        this.apiKey = properties.apiKey();
+        this.secret = properties.apiSecret().isEmpty() ? null : Keys.hmacShaKeyFor(properties.apiSecret().getBytes(StandardCharsets.UTF_8));
     }
 
     public boolean configured() {

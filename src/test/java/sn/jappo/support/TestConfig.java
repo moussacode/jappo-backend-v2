@@ -14,6 +14,7 @@ import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import sn.jappo.assistant.app.AiProperties;
 
 @TestConfiguration
 public class TestConfig {
@@ -53,7 +54,7 @@ public class TestConfig {
         public volatile java.util.List<Message> lastPrompt = java.util.List.of();
 
         public FakeLlm() {
-            super("http://llm.test", "test", "modele-test", false);
+            super(new AiProperties("http://llm.test", "test", "modele-test", false, null));
         }
 
         /** Appels d'outils à renvoyer au prochain tour (une fois), pour tester l'agent. */

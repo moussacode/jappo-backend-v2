@@ -95,11 +95,6 @@
     </dependency>
 
     <!-- Configuration locale (.env) -->
-    <dependency>
-      <groupId>io.github.cdimascio</groupId>
-      <artifactId>dotenv-java</artifactId>
-      <version>3.2.0</version>
-    </dependency>
 
     <!-- Type réel des fichiers téléversés, lu sur le contenu (docs/api.md, § 9) -->
     <dependency>

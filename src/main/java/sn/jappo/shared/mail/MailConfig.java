@@ -3,7 +3,7 @@ package sn.jappo.shared.mail;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.ObjectProvider;
-import org.springframework.beans.factory.annotation.Value;
+import org.springframework.boot.mail.autoconfigure.MailProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.mail.MailException;
@@ -21,8 +21,10 @@ public class MailConfig {
     private static final Logger log = LoggerFactory.getLogger(MailConfig.class);
 
     @Bean
-    Mailer mailer(ObjectProvider<JavaMailSender> sender, @Value("${spring.mail.username:}") String from) {
+    Mailer mailer(ObjectProvider<JavaMailSender> sender, ObjectProvider<MailProperties> mail) {
         JavaMailSender smtp = sender.getIfAvailable();
+        MailProperties properties = mail.getIfAvailable();
+        String from = properties == null || properties.getUsername() == null ? "" : properties.getUsername();
         if (smtp == null || from.isBlank()) {
             log.warn("Aucun serveur SMTP configuré : les emails sont écrits dans le journal, pas envoyés.");
             return (to, subject, body) -> log.info("Email (non envoyé) à {} : {}\n{}", to, subject, body);

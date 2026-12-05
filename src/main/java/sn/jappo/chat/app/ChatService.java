@@ -19,7 +19,6 @@ import sn.jappo.cohort.domain.Project;
 import sn.jappo.file.app.FileService;
 import sn.jappo.file.domain.StoredFile;
 import sn.jappo.organization.domain.Member;
-import sn.jappo.shared.security.MemberRole;
 import sn.jappo.organization.domain.OrganizationRepositories.MemberRepository;
 import sn.jappo.realtime.RealtimePublisher;
 import sn.jappo.resource.app.ResourceRef;
@@ -28,6 +27,7 @@ import sn.jappo.resource.domain.Resource;
 import sn.jappo.resource.domain.ResourceRepository;
 import sn.jappo.shared.error.ApiException;
 import sn.jappo.shared.security.CurrentMember;
+import sn.jappo.shared.security.MemberRole;
 
 import java.time.Clock;
 import java.time.Instant;

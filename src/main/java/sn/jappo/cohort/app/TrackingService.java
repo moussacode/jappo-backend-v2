@@ -13,7 +13,6 @@ import sn.jappo.cohort.domain.CohortStep;
 import sn.jappo.cohort.domain.DeliverableStatus;
 import sn.jappo.cohort.domain.Enrollment;
 import sn.jappo.cohort.domain.Project;
-import sn.jappo.shared.security.MemberRole;
 import sn.jappo.organization.domain.OrganizationRepositories.OrganizationRepository;
 import sn.jappo.program.domain.Activity;
 import sn.jappo.program.domain.Program;
@@ -22,6 +21,7 @@ import sn.jappo.program.domain.ProgramRepositories.StepRepository;
 import sn.jappo.program.domain.Step;
 import sn.jappo.shared.error.ApiException;
 import sn.jappo.shared.security.CurrentMember;
+import sn.jappo.shared.security.MemberRole;
 import sn.jappo.shared.tenant.TenantContext;
 
 import java.time.Clock;

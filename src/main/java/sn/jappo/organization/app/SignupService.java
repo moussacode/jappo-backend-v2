@@ -1,9 +1,9 @@
 package sn.jappo.organization.app;
 
 import org.springframework.stereotype.Service;
-import sn.jappo.auth.app.AuthService;
 import sn.jappo.auth.app.AuthService.ClientInfo;
 import sn.jappo.auth.app.AuthService.NewAccount;
+import sn.jappo.auth.app.AuthService;
 
 import java.util.Optional;
 import java.util.UUID;

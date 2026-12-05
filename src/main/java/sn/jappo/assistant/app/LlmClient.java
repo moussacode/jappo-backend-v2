@@ -2,8 +2,6 @@ package sn.jappo.assistant.app;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
@@ -116,21 +114,13 @@ public class LlmClient {
     private final Map<Provider, Instant> pausedUntil = new ConcurrentHashMap<>();
     private final HttpClient http = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(10)).build();
 
-    @Autowired
-    public LlmClient(@Value("${app.ai.base-url:https://openrouter.ai/api/v1}") String baseUrl,
-                     @Value("${app.ai.api-key:}") String apiKey, @Value("${app.ai.model:}") String model,
-                     @Value("${app.ai.reasoning:false}") boolean reasoning,
-                     @Value("${app.ai.fallback.base-url:}") String fallbackBaseUrl,
-                     @Value("${app.ai.fallback.api-key:}") String fallbackApiKey,
-                     @Value("${app.ai.fallback.model:}") String fallbackModel) {
-        this.providers = Stream.of(Provider.of(baseUrl, apiKey, model), Provider.of(fallbackBaseUrl, fallbackApiKey, fallbackModel))
+    public LlmClient(AiProperties properties) {
+        AiProperties.Provider fallback = properties.fallback();
+        this.providers = Stream.of(Provider.of(properties.baseUrl(), properties.apiKey(), properties.model()),
+                        Provider.of(fallback.baseUrl(), fallback.apiKey(), fallback.model()))
                 .filter(Provider::configured).toList();
-        this.reasoning = reasoning;
+        this.reasoning = properties.reasoning();
         if (providers.size() > 1) LOG.info("Assistant : fournisseur de secours prêt ({})", providers.get(1).host());
-    }
-
-    public LlmClient(String baseUrl, String apiKey, String model, boolean reasoning) {
-        this(baseUrl, apiKey, model, reasoning, "", "", "");
     }
 
     public boolean configured() {

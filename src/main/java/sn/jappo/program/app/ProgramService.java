@@ -3,7 +3,6 @@ package sn.jappo.program.app;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import sn.jappo.organization.domain.Member;
-import sn.jappo.shared.security.MemberRole;
 import sn.jappo.organization.domain.OrganizationRepositories.MemberRepository;
 import sn.jappo.program.domain.Activity;
 import sn.jappo.program.domain.Program;
@@ -13,6 +12,7 @@ import sn.jappo.program.domain.ProgramRepositories.StepRepository;
 import sn.jappo.program.domain.Step;
 import sn.jappo.shared.error.ApiException;
 import sn.jappo.shared.security.CurrentMember;
+import sn.jappo.shared.security.MemberRole;
 
 import java.time.Clock;
 import java.util.ArrayList;

@@ -5,11 +5,11 @@ import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
 import sn.jappo.organization.domain.Member;
-import sn.jappo.shared.security.MemberRole;
 import sn.jappo.organization.domain.Organization;
 import sn.jappo.organization.domain.OrganizationRepositories.MemberRepository;
 import sn.jappo.organization.domain.OrganizationRepositories.OrganizationRepository;
 import sn.jappo.shared.error.ApiException;
+import sn.jappo.shared.security.MemberRole;
 import sn.jappo.shared.tenant.TenantContext;
 
 import java.text.Normalizer;

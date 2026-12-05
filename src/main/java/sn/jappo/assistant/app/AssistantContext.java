@@ -15,10 +15,10 @@ import sn.jappo.deliverable.domain.DeliverableComment;
 import sn.jappo.deliverable.domain.DeliverableVersion;
 import sn.jappo.file.domain.StoredFile;
 import sn.jappo.meeting.app.MeetingService;
-import sn.jappo.shared.security.MemberRole;
 import sn.jappo.resource.app.ResourceRef;
 import sn.jappo.resource.app.ResourceService;
 import sn.jappo.shared.security.CurrentMember;
+import sn.jappo.shared.security.MemberRole;
 
 import java.time.Duration;
 import java.time.Instant;

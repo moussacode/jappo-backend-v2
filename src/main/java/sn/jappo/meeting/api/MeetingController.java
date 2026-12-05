@@ -20,15 +20,15 @@ import org.springframework.web.bind.annotation.RestController;
 import sn.jappo.cohort.app.People;
 import sn.jappo.meeting.app.LiveKitTokens;
 import sn.jappo.meeting.app.MeetingGuestService;
-import sn.jappo.meeting.app.MeetingService;
 import sn.jappo.meeting.app.MeetingService.View;
+import sn.jappo.meeting.app.MeetingService;
 import sn.jappo.meeting.domain.Meeting;
 import sn.jappo.meeting.domain.MeetingGuest;
-import sn.jappo.shared.security.MemberRole;
 import sn.jappo.shared.error.ApiException;
 import sn.jappo.shared.security.Action;
 import sn.jappo.shared.security.Authorize;
 import sn.jappo.shared.security.CurrentMember;
+import sn.jappo.shared.security.MemberRole;
 
 import java.time.Duration;
 import java.time.Instant;

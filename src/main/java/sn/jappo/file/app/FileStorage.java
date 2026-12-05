@@ -1,6 +1,5 @@
 package sn.jappo.file.app;
 
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
 import java.io.IOException;
@@ -20,8 +19,8 @@ public class FileStorage {
 
     private final Path root;
 
-    public FileStorage(@Value("${app.storage.dir:storage}") String dir) {
-        this.root = Path.of(dir).toAbsolutePath().normalize();
+    public FileStorage(StorageProperties properties) {
+        this.root = Path.of(properties.dir()).toAbsolutePath().normalize();
     }
 
     /** Déplace un fichier temporaire sous sa clé définitive. */

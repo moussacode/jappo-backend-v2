@@ -7,10 +7,10 @@ import org.springframework.transaction.annotation.Transactional;
 import sn.jappo.auth.domain.AuthRepositories.UserAccountRepository;
 import sn.jappo.auth.domain.UserAccount;
 import sn.jappo.organization.domain.Member;
-import sn.jappo.shared.security.MemberRole;
 import sn.jappo.organization.domain.OrganizationRepositories.MemberRepository;
 import sn.jappo.shared.error.ApiException;
 import sn.jappo.shared.security.CurrentMember;
+import sn.jappo.shared.security.MemberRole;
 
 import java.time.Clock;
 import java.util.Collection;

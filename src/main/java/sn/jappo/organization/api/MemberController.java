@@ -16,10 +16,10 @@ import org.springframework.web.bind.annotation.RestController;
 import sn.jappo.organization.api.dto.OrganizationDtos.ChangeRoleRequest;
 import sn.jappo.organization.api.dto.OrganizationDtos.MemberResponse;
 import sn.jappo.organization.app.MemberService;
-import sn.jappo.shared.security.MemberRole;
 import sn.jappo.shared.security.Action;
 import sn.jappo.shared.security.Authorize;
 import sn.jappo.shared.security.CurrentMember;
+import sn.jappo.shared.security.MemberRole;
 import sn.jappo.shared.web.PageResponse;
 
 import java.util.List;

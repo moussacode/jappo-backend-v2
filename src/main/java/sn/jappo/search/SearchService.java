@@ -9,7 +9,6 @@ import sn.jappo.cohort.app.CohortService;
 import sn.jappo.cohort.app.ProjectListService;
 import sn.jappo.cohort.domain.Cohort;
 import sn.jappo.organization.domain.Member;
-import sn.jappo.shared.security.MemberRole;
 import sn.jappo.organization.domain.OrganizationRepositories.MemberRepository;
 import sn.jappo.program.domain.Activity;
 import sn.jappo.program.domain.Program;
@@ -18,6 +17,7 @@ import sn.jappo.program.domain.ProgramRepositories.ProgramRepository;
 import sn.jappo.program.domain.ProgramRepositories.StepRepository;
 import sn.jappo.program.domain.Step;
 import sn.jappo.shared.security.CurrentMember;
+import sn.jappo.shared.security.MemberRole;
 
 import java.text.Normalizer;
 import java.time.LocalDate;

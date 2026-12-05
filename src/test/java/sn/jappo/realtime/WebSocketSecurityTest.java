@@ -1,6 +1,5 @@
 package sn.jappo.realtime;
 
-import io.github.cdimascio.dotenv.Dotenv;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -33,16 +32,10 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /** Faille S1 de l'audit : le WebSocket exige un jeton, et chacun ne reçoit que ses propres événements. */
-@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
+@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = "SPRING_PROFILES_ACTIVE=")
 @ActiveProfiles("test")
 @Import(TestConfig.class)
 class WebSocketSecurityTest {
-
-    static {
-        Dotenv.configure().ignoreIfMissing().load().entries().stream()
-                .filter(e -> !e.getKey().equals("SPRING_PROFILES_ACTIVE")) // jamais le profil dev pendant les tests
-                .forEach(e -> { if (System.getProperty(e.getKey()) == null) System.setProperty(e.getKey(), e.getValue()); });
-    }
 
     @LocalServerPort
     int port;

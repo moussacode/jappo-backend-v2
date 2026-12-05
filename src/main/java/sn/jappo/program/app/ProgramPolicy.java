@@ -1,10 +1,10 @@
 package sn.jappo.program.app;
 
 import org.springframework.stereotype.Component;
-import sn.jappo.shared.security.MemberRole;
 import sn.jappo.program.domain.Program;
 import sn.jappo.shared.error.ApiException;
 import sn.jappo.shared.security.CurrentMember;
+import sn.jappo.shared.security.MemberRole;
 
 /**
  * Politique d'accès du module Programmes (docs/produit.md, § 6.12) : tout admin et tout coach

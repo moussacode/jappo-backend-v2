@@ -15,10 +15,10 @@ import sn.jappo.auth.domain.UserAccount;
 import sn.jappo.organization.app.OrganizationService;
 import sn.jappo.organization.domain.Invitation;
 import sn.jappo.organization.domain.Member;
-import sn.jappo.shared.security.MemberRole;
 import sn.jappo.organization.domain.Organization;
 import sn.jappo.organization.domain.OrganizationRepositories.InvitationRepository;
 import sn.jappo.organization.domain.OrganizationRepositories.MemberRepository;
+import sn.jappo.shared.security.MemberRole;
 import sn.jappo.shared.security.SecureTokens;
 import sn.jappo.shared.tenant.TenantContext;
 

@@ -1,6 +1,5 @@
 package sn.jappo.support;
 
-import io.github.cdimascio.dotenv.Dotenv;
 import jakarta.servlet.http.Cookie;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -28,18 +27,13 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
  * Base des tests d'intégration : application complète, MySQL réel, MockMvc.
  * Chaque appel vient d'une IP différente (limitation de débit indépendante entre tests).
  */
-@SpringBootTest
+// Le .env local (identifiants de la base) est importé comme pour l'application, mais jamais son
+// profil : une propriété de test l'emporte sur lui.
+@SpringBootTest(properties = "SPRING_PROFILES_ACTIVE=")
 @AutoConfigureMockMvc
 @ActiveProfiles("test")
 @Import(TestConfig.class)
 public abstract class IntegrationTest {
-
-    static {
-        // Identifiants de la base de test : depuis le .env local (jamais versionné), comme l'application.
-        Dotenv.configure().ignoreIfMissing().load().entries().stream()
-                .filter(e -> !e.getKey().equals("SPRING_PROFILES_ACTIVE")) // jamais le profil dev pendant les tests
-                .forEach(e -> { if (System.getProperty(e.getKey()) == null) System.setProperty(e.getKey(), e.getValue()); });
-    }
 
     protected static final String PASSWORD = "Mot-de-passe-solide-1";
     private static final AtomicInteger SEQUENCE = new AtomicInteger();

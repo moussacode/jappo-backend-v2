@@ -12,8 +12,8 @@ import org.springframework.web.bind.annotation.RestController;
 import sn.jappo.auth.api.dto.AuthDtos.Accepted;
 import sn.jappo.auth.app.AuthService.ClientInfo;
 import sn.jappo.organization.api.dto.OrganizationDtos.SignupRequest;
-import sn.jappo.organization.app.SignupService;
 import sn.jappo.organization.app.SignupService.SignupCommand;
+import sn.jappo.organization.app.SignupService;
 
 /** Créer son compte et sa structure. Public. docs/api.md, § 8.1. */
 @Tag(name = "Authentification")

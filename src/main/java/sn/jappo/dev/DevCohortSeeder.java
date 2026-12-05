@@ -18,12 +18,12 @@ import sn.jappo.cohort.domain.CohortRepositories.CohortRepository;
 import sn.jappo.cohort.domain.CohortRepositories.CohortStepRepository;
 import sn.jappo.cohort.domain.Enrollment;
 import sn.jappo.organization.domain.Member;
-import sn.jappo.shared.security.MemberRole;
 import sn.jappo.organization.domain.OrganizationRepositories.MemberRepository;
 import sn.jappo.organization.domain.OrganizationRepositories.OrganizationRepository;
 import sn.jappo.program.domain.Program;
 import sn.jappo.program.domain.ProgramRepositories.ProgramRepository;
 import sn.jappo.shared.security.CurrentMember;
+import sn.jappo.shared.security.MemberRole;
 import sn.jappo.shared.tenant.TenantContext;
 
 import java.time.Clock;

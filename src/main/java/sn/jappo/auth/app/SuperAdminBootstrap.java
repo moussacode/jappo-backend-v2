@@ -2,7 +2,6 @@ package sn.jappo.auth.app;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.ApplicationArguments;
 import org.springframework.boot.ApplicationRunner;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -30,16 +29,12 @@ public class SuperAdminBootstrap implements ApplicationRunner {
     private final String password;
 
     public SuperAdminBootstrap(UserAccountRepository users, PasswordEncoder encoder, Clock clock,
-                               @Value("${app.super-admin.email}") String email,
-                               @Value("${app.super-admin.password:}") String password) {
-        if (password == null || password.isBlank()) {
-            throw new IllegalStateException("SUPER_ADMIN_PASSWORD doit être défini : l'application refuse de démarrer sans lui.");
-        }
+                               SuperAdminProperties properties) {
         this.users = users;
         this.encoder = encoder;
         this.clock = clock;
-        this.email = UserAccount.normalizeEmail(email);
-        this.password = password;
+        this.email = UserAccount.normalizeEmail(properties.email());
+        this.password = properties.password();
     }
 
     @Override
