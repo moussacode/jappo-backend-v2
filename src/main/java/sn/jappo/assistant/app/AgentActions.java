@@ -14,7 +14,7 @@ import sn.jappo.deliverable.app.DeliverableService;
 import sn.jappo.meeting.app.MeetingService;
 import sn.jappo.meeting.domain.Meeting;
 import sn.jappo.organization.app.InvitationService;
-import sn.jappo.organization.domain.MemberRole;
+import sn.jappo.shared.security.MemberRole;
 import sn.jappo.shared.error.ApiException;
 import sn.jappo.shared.security.CurrentMember;
 import tools.jackson.databind.JsonNode;

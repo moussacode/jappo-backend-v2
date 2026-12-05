@@ -9,7 +9,8 @@ import sn.jappo.auth.domain.UserAccount;
 import sn.jappo.shared.domain.TenantEntity;
 
 import java.time.Instant;
-import java.util.UUID;
+import java.util.UUID;
+import sn.jappo.shared.security.MemberRole;
 
 /**
  * Le seul mécanisme d'entrée dans une structure : nominatif (email + rôle), jeton haché,

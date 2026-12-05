@@ -12,7 +12,7 @@ import sn.jappo.file.app.FileService;
 import sn.jappo.file.domain.StoredFile;
 import sn.jappo.organization.app.InvitationService;
 import sn.jappo.organization.domain.Invitation;
-import sn.jappo.organization.domain.MemberRole;
+import sn.jappo.shared.security.MemberRole;
 import sn.jappo.shared.error.ApiException;
 import sn.jappo.shared.security.CurrentMember;
 

@@ -19,7 +19,7 @@ import sn.jappo.meeting.domain.Meeting;
 import sn.jappo.meeting.domain.MeetingGuest;
 import sn.jappo.meeting.domain.MeetingRepository;
 import sn.jappo.organization.domain.Member;
-import sn.jappo.organization.domain.MemberRole;
+import sn.jappo.shared.security.MemberRole;
 import sn.jappo.organization.domain.OrganizationRepositories.MemberRepository;
 import sn.jappo.program.domain.Activity;
 import sn.jappo.program.domain.Program;

@@ -13,7 +13,7 @@ import sn.jappo.auth.domain.UserAccount;
 import sn.jappo.organization.app.InvitationService;
 import sn.jappo.organization.app.MemberService;
 import sn.jappo.organization.domain.Invitation;
-import sn.jappo.organization.domain.MemberRole;
+import sn.jappo.shared.security.MemberRole;
 import sn.jappo.organization.domain.Organization;
 
 import java.time.Instant;
@@ -24,6 +24,15 @@ import java.util.UUID;
 public final class OrganizationDtos {
 
     private OrganizationDtos() {
+    }
+
+    /** Inscription : la personne et sa structure. */
+    public record SignupRequest(
+            @NotBlank @Size(max = 100) String firstName,
+            @NotBlank @Size(max = 100) String lastName,
+            @NotBlank @Email @Size(max = 254) String email,
+            @NotBlank @Size(max = 128) String password,
+            @NotBlank @Size(max = 150) String organizationName) {
     }
 
     public record OrganizationResponse(UUID id, String name, String slug, String description, String email, String phone,

@@ -22,7 +22,7 @@ import sn.jappo.deliverable.app.DeliverableService;
 import sn.jappo.deliverable.app.DeliverableService.Content;
 import sn.jappo.deliverable.domain.DeliverableRepositories.DeliverableRepository;
 import sn.jappo.organization.domain.Member;
-import sn.jappo.organization.domain.MemberRole;
+import sn.jappo.shared.security.MemberRole;
 import sn.jappo.organization.domain.OrganizationRepositories.MemberRepository;
 import sn.jappo.organization.domain.OrganizationRepositories.OrganizationRepository;
 import sn.jappo.shared.security.CurrentMember;

@@ -29,7 +29,7 @@ import sn.jappo.chat.app.ChatService.MessageView;
 import sn.jappo.chat.domain.Channel;
 import sn.jappo.cohort.app.People;
 import sn.jappo.file.app.FileService;
-import sn.jappo.organization.domain.MemberRole;
+import sn.jappo.shared.security.MemberRole;
 import sn.jappo.resource.app.ResourceRef;
 import sn.jappo.shared.security.Action;
 import sn.jappo.shared.security.Authorize;

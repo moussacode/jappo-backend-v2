@@ -8,7 +8,8 @@ import jakarta.persistence.Table;
 import sn.jappo.shared.domain.TenantEntity;
 
 import java.time.Instant;
-import java.util.UUID;
+import java.util.UUID;
+import sn.jappo.shared.security.MemberRole;
 
 /**
  * Une personne dans une structure, avec un rôle unique. C'est la seule façon de désigner

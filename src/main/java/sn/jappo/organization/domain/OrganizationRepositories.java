@@ -8,7 +8,8 @@ import org.springframework.data.jpa.repository.Query;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
-import java.util.UUID;
+import java.util.UUID;
+import sn.jappo.shared.security.MemberRole;
 
 /** Dépôts du module Structure. Member et Invitation sont filtrés par la structure active. */
 public final class OrganizationRepositories {

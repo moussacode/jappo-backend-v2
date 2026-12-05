@@ -29,6 +29,7 @@ import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.classes;
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.fields;
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.methods;
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noClasses;
+import static com.tngtech.archunit.library.dependencies.SlicesRuleDefinition.slices;
 
 /** Règles d'architecture (docs/api.md, § 11 ; docs/modele-donnees.md, § 14 et 15). */
 class ArchitectureTest {
@@ -96,11 +97,20 @@ class ArchitectureTest {
 
     @Test
     void acces_sans_filtre_de_structure_limite() {
-        noClasses().that().doNotHaveSimpleName("MeService")
+        noClasses().that().doNotHaveSimpleName("MembershipsForAccount")
                 .and().doNotHaveSimpleName("InvitationService")
                 .and().doNotHaveSimpleName("MeetingGuestService")
                 .and().doNotHaveSimpleName("SystemScope")
                 .should().dependOnClassesThat().areAssignableTo(SystemScope.class)
                 .check(classes);
+    }
+
+    /**
+     * Les modules (sous-paquets directs de sn.jappo, comme les définit Spring Modulith) ne forment
+     * aucun cycle : chacun s'appuie sur ceux du dessous, jamais sur ceux du dessus.
+     */
+    @Test
+    void aucun_cycle_entre_modules() {
+        slices().matching("sn.jappo.(*)..").should().beFreeOfCycles().check(classes);
     }
 }

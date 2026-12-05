@@ -6,7 +6,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import sn.jappo.file.app.FileService;
 import sn.jappo.file.domain.StoredFile;
-import sn.jappo.organization.domain.MemberRole;
+import sn.jappo.shared.security.MemberRole;
 import sn.jappo.resource.domain.Resource;
 import sn.jappo.resource.domain.ResourceRepository;
 import sn.jappo.shared.error.ApiException;
@@ -21,6 +21,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 import java.util.function.Function;
@@ -41,13 +42,15 @@ public class ResourceService {
     private final ResourceRepository resources;
     private final StoredFile.Repository files;
     private final FileService fileService;
-    private final sn.jappo.cohort.domain.CohortRepositories.ProjectRepository projects;
+    private final List<ResourceUsage> usages;
+    private final ParticipantResourceAccess participants;
     private final Clock clock;
 
     public ResourceService(ResourceRepository resources, StoredFile.Repository files, FileService fileService,
-                           sn.jappo.cohort.domain.CohortRepositories.ProjectRepository projects, Clock clock) {
-        this.projects = projects;
+                           List<ResourceUsage> usages, ParticipantResourceAccess participants, Clock clock) {
         this.resources = resources;
+        this.usages = usages;
+        this.participants = participants;
         this.files = files;
         this.fileService = fileService;
         this.clock = clock;
@@ -76,7 +79,7 @@ public class ResourceService {
     }
 
     /** Nouvelle ressource (non enregistrée) : un fichier téléversé par la personne, ou un lien. */
-    Resource build(CurrentMember current, String title, String description, UUID fileId, String url) {
+    private Resource build(CurrentMember current, String title, String description, UUID fileId, String url) {
         if ((fileId == null) == (url == null || url.isBlank())) {
             throw ApiException.invalid("url", "FILE_OR_LINK", "Choisissez un fichier ou indiquez un lien.");
         }
@@ -114,7 +117,7 @@ public class ResourceService {
     @Transactional
     public void delete(UUID id) {
         Resource resource = live(id);
-        if (resources.everAttachedToProgram(id) || resources.everAttachedToCohort(id)) {
+        if (usages.stream().anyMatch(u -> u.everAttached(id))) {
             throw ApiException.conflict("HAS_HISTORY", "Cette ressource est jointe à des activités : archivez-la plutôt.");
         }
         resources.delete(resource);
@@ -123,17 +126,27 @@ public class ResourceService {
     /** Fichier d'une ressource : l'équipe toujours ; un entrepreneur, s'il est joint à une de ses activités. */
     @Transactional(readOnly = true)
     public FileService.Download download(CurrentMember current, UUID id) {
-        Resource resource = resources.findById(id).orElseThrow(ApiException::notFound);
-        if (resource.isPersonal()) {
-            // Ressource personnelle : son auteur, ou les porteurs du projet avec lequel il la partage
-            boolean shared = resource.getProjectId() != null
-                    && projects.findById(resource.getProjectId()).map(p -> p.isHeldBy(current.memberId())).orElse(false);
-            if (!resource.getOwnerMemberId().equals(current.memberId()) && !shared) throw ApiException.notFound();
-        } else if (current.is(MemberRole.PARTICIPANT) && !resources.visibleToHolder(id, current.memberId())) {
-            throw ApiException.notFound();
-        }
+        Resource resource = resources.findById(id).filter(r -> visible(current, r)).orElseThrow(ApiException::notFound);
         if (resource.getKind() != Resource.Kind.FILE) throw ApiException.notFound();
         return fileService.open(fileService.get(resource.getFileId()));
+    }
+
+    /** Cette personne peut voir cette ressource (et donc la partager dans une conversation). */
+    @Transactional(readOnly = true)
+    public boolean visibleTo(CurrentMember current, UUID id) {
+        return resources.findById(id).map(r -> visible(current, r)).orElse(false);
+    }
+
+    /**
+     * Personnelle : son auteur, ou les porteurs du projet avec lequel il la partage. De la
+     * bibliothèque : l'équipe toujours ; un entrepreneur, si elle est jointe à une de ses activités.
+     */
+    private boolean visible(CurrentMember current, Resource r) {
+        if (r.isPersonal()) {
+            return r.getOwnerMemberId().equals(current.memberId())
+                    || (r.getProjectId() != null && participants.holdsProject(current.memberId(), r.getProjectId()));
+        }
+        return !current.is(MemberRole.PARTICIPANT) || participants.receivedThroughActivity(r.getId(), current.memberId());
     }
 
     /** Vérifie que des ressources existent (pour les joindre à une activité). Les archivées déjà jointes restent permises. */
@@ -155,11 +168,51 @@ public class ResourceService {
     public Map<UUID, ResourceRef> refs(Collection<UUID> ids) {
         if (ids.isEmpty()) return Map.of();
         List<Resource> found = resources.findAllById(new HashSet<>(ids));
-        Map<UUID, StoredFile> filesById = files.findAllById(found.stream().map(Resource::getFileId).filter(java.util.Objects::nonNull).toList())
+        Map<UUID, StoredFile> filesById = files.findAllById(found.stream().map(Resource::getFileId).filter(Objects::nonNull).toList())
                 .stream().collect(Collectors.toMap(StoredFile::getId, Function.identity()));
         Map<UUID, ResourceRef> refs = new HashMap<>();
         for (Resource r : found) refs.put(r.getId(), ResourceRef.of(r, filesById.get(r.getFileId())));
         return refs;
+    }
+
+    // ------------------------------------------------------------------ ressources personnelles
+
+    /** Ressources personnelles : les siennes, et celles que des co-porteurs partagent avec ses projets. */
+    @Transactional(readOnly = true)
+    public List<Resource> personal(UUID memberId, Collection<UUID> projectIds) {
+        return resources.personal(memberId, projectIds.isEmpty() ? Set.of(new UUID(0, 0)) : projectIds);
+    }
+
+    /**
+     * Ajoute une ressource à soi, privée ou partagée avec les porteurs d'un projet. Que la personne
+     * porte bien ce projet est vérifié par l'appelant (module cohort).
+     */
+    @Transactional
+    public UUID createPersonal(CurrentMember current, String title, String description, UUID fileId, String url, UUID sharedWithProjectId) {
+        Resource resource = build(current, title, description, fileId, url).ownedBy(current.memberId());
+        resource.shareWith(sharedWithProjectId);
+        resources.saveAndFlush(resource);
+        return resource.getId();
+    }
+
+    /** Titre, description, adresse d'un lien, partage : l'auteur seulement. */
+    @Transactional
+    public void updatePersonal(CurrentMember current, UUID id, String title, String description, String url, UUID sharedWithProjectId) {
+        Resource resource = owned(current, id);
+        if (title == null || title.isBlank()) throw ApiException.invalid("title", "REQUIRED", "Donnez un titre à la ressource.");
+        resource.describe(title.strip(), blankToNull(description));
+        if (url != null && resource.getKind() == Resource.Kind.LINK) resource.moveTo(checkUrl(url));
+        resource.shareWith(sharedWithProjectId);
+        resources.flush();
+    }
+
+    @Transactional
+    public void deletePersonal(CurrentMember current, UUID id) {
+        resources.delete(owned(current, id));
+    }
+
+    private Resource owned(CurrentMember current, UUID id) {
+        return resources.findById(id).filter(r -> current.memberId().equals(r.getOwnerMemberId())).orElseThrow(ApiException::notFound);
     }
 
     // ------------------------------------------------------------------ interne
@@ -168,9 +221,8 @@ public class ResourceService {
         if (list.isEmpty()) return List.of();
         Set<UUID> ids = list.stream().map(Resource::getId).collect(Collectors.toSet());
         Map<UUID, Long> usage = new HashMap<>();
-        for (Object[] row : resources.programUsage(ids)) usage.merge((UUID) row[0], (Long) row[1], Long::sum);
-        for (Object[] row : resources.cohortUsage(ids)) usage.merge((UUID) row[0], (Long) row[1], Long::sum);
-        Map<UUID, StoredFile> filesById = files.findAllById(list.stream().map(Resource::getFileId).filter(java.util.Objects::nonNull).toList())
+        for (ResourceUsage u : usages) u.liveUsage(ids).forEach((id, count) -> usage.merge(id, count, Long::sum));
+        Map<UUID, StoredFile> filesById = files.findAllById(list.stream().map(Resource::getFileId).filter(Objects::nonNull).toList())
                 .stream().collect(Collectors.toMap(StoredFile::getId, Function.identity()));
         return list.stream().map(r -> new View(r, r.getFileId() == null ? null : filesById.get(r.getFileId()), usage.getOrDefault(r.getId(), 0L)))
                 .toList();
@@ -182,7 +234,7 @@ public class ResourceService {
     }
 
     /** Lien absolu en http ou https seulement (jamais javascript:, data:…). */
-    static String checkUrl(String url) {
+    private static String checkUrl(String url) {
         String link = url == null ? "" : url.strip();
         if (!link.matches("(?i)^https?://.+")) link = "https://" + link;
         try {
@@ -197,18 +249,18 @@ public class ResourceService {
         }
     }
 
-    static String titleOr(String title, String fallback) {
+    private static String titleOr(String title, String fallback) {
         String t = title == null || title.isBlank() ? fallback : title.strip();
         if (t == null || t.isBlank()) throw ApiException.invalid("title", "REQUIRED", "Donnez un titre à la ressource.");
         return t.length() > 200 ? t.substring(0, 200).strip() : t;
     }
 
-    static String withoutExtension(String name) {
+    private static String withoutExtension(String name) {
         int dot = name.lastIndexOf('.');
         return dot > 0 ? name.substring(0, dot) : name;
     }
 
-    static String blankToNull(String text) {
+    private static String blankToNull(String text) {
         return text == null || text.isBlank() ? null : text.strip();
     }
 }

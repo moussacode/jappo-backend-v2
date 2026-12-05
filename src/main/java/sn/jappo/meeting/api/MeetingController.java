@@ -24,7 +24,7 @@ import sn.jappo.meeting.app.MeetingService;
 import sn.jappo.meeting.app.MeetingService.View;
 import sn.jappo.meeting.domain.Meeting;
 import sn.jappo.meeting.domain.MeetingGuest;
-import sn.jappo.organization.domain.MemberRole;
+import sn.jappo.shared.security.MemberRole;
 import sn.jappo.shared.error.ApiException;
 import sn.jappo.shared.security.Action;
 import sn.jappo.shared.security.Authorize;

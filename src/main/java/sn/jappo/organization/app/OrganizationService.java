@@ -5,7 +5,7 @@ import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
 import sn.jappo.organization.domain.Member;
-import sn.jappo.organization.domain.MemberRole;
+import sn.jappo.shared.security.MemberRole;
 import sn.jappo.organization.domain.Organization;
 import sn.jappo.organization.domain.OrganizationRepositories.MemberRepository;
 import sn.jappo.organization.domain.OrganizationRepositories.OrganizationRepository;

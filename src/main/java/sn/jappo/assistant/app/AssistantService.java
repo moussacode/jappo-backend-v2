@@ -11,7 +11,7 @@ import sn.jappo.assistant.domain.AiPendingAction;
 import sn.jappo.assistant.domain.AssistantRepositories.ConversationRepository;
 import sn.jappo.assistant.domain.AssistantRepositories.MessageRepository;
 import sn.jappo.assistant.domain.AssistantRepositories.PendingActionRepository;
-import sn.jappo.organization.domain.MemberRole;
+import sn.jappo.shared.security.MemberRole;
 import sn.jappo.shared.error.ApiException;
 import sn.jappo.shared.ratelimit.RateLimiter;
 import sn.jappo.shared.security.CurrentMember;

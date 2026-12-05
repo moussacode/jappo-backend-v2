@@ -3,7 +3,7 @@ package sn.jappo.program.app;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import sn.jappo.organization.domain.Member;
-import sn.jappo.organization.domain.MemberRole;
+import sn.jappo.shared.security.MemberRole;
 import sn.jappo.organization.domain.OrganizationRepositories.MemberRepository;
 import sn.jappo.program.domain.Activity;
 import sn.jappo.program.domain.Program;

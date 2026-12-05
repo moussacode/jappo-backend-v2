@@ -6,10 +6,6 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.filter.OncePerRequestFilter;
-import sn.jappo.organization.domain.Member;
-import sn.jappo.organization.domain.Organization;
-import sn.jappo.organization.domain.OrganizationRepositories.MemberRepository;
-import sn.jappo.organization.domain.OrganizationRepositories.OrganizationRepository;
 import sn.jappo.shared.error.Problems;
 import sn.jappo.shared.tenant.TenantContext;
 
@@ -28,13 +24,11 @@ public class OrganizationContextFilter extends OncePerRequestFilter {
 
     private static final Pattern ORG_PATH = Pattern.compile("^/api/v1/orgs/([0-9a-fA-F-]{36})(/.*)?$");
 
-    private final MemberRepository members;
-    private final OrganizationRepository organizations;
+    private final OrganizationAccess access;
     private final Problems problems;
 
-    public OrganizationContextFilter(MemberRepository members, OrganizationRepository organizations, Problems problems) {
-        this.members = members;
-        this.organizations = organizations;
+    public OrganizationContextFilter(OrganizationAccess access, Problems problems) {
+        this.access = access;
         this.problems = problems;
     }
 
@@ -66,18 +60,17 @@ public class OrganizationContextFilter extends OncePerRequestFilter {
 
         TenantContext.set(orgId);
         try {
-            Optional<Member> member = members.findByUserId(user.get().id()).filter(Member::isActive);
+            Optional<CurrentMember> member = access.activeMember(user.get().id(), orgId);
             if (member.isEmpty()) {
                 problems.write(response, HttpStatus.NOT_FOUND, "NOT_FOUND", "Cet élément est introuvable.");
                 return;
             }
-            if (organizations.findById(orgId).map(Organization::isSuspended).orElse(true)) {
+            if (access.isUnavailable(orgId)) {
                 problems.write(response, HttpStatus.FORBIDDEN, "ORGANIZATION_SUSPENDED",
                         "Cette structure est suspendue. Contactez l'équipe JAPPO.");
                 return;
             }
-            Member m = member.get();
-            request.setAttribute(CurrentMember.ATTRIBUTE, new CurrentMember(m.getId(), orgId, m.getUserId(), m.getRole()));
+            request.setAttribute(CurrentMember.ATTRIBUTE, member.get());
             chain.doFilter(request, response);
         } finally {
             TenantContext.clear();

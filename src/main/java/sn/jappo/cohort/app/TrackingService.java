@@ -13,7 +13,7 @@ import sn.jappo.cohort.domain.CohortStep;
 import sn.jappo.cohort.domain.DeliverableStatus;
 import sn.jappo.cohort.domain.Enrollment;
 import sn.jappo.cohort.domain.Project;
-import sn.jappo.organization.domain.MemberRole;
+import sn.jappo.shared.security.MemberRole;
 import sn.jappo.organization.domain.OrganizationRepositories.OrganizationRepository;
 import sn.jappo.program.domain.Activity;
 import sn.jappo.program.domain.Program;

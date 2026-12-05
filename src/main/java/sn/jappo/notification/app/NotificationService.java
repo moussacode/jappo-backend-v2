@@ -17,7 +17,7 @@ import sn.jappo.notification.domain.NotificationRepositories.PreferenceRepositor
 import sn.jappo.notification.domain.NotificationType;
 import sn.jappo.organization.app.InvitationAcceptedEvent;
 import sn.jappo.organization.domain.Member;
-import sn.jappo.organization.domain.MemberRole;
+import sn.jappo.shared.security.MemberRole;
 import sn.jappo.organization.domain.OrganizationRepositories.MemberRepository;
 import sn.jappo.realtime.RealtimePublisher;
 import sn.jappo.shared.error.ApiException;

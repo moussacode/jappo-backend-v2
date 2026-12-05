@@ -12,6 +12,7 @@ import sn.jappo.auth.domain.AuthRepositories.UserAccountRepository;
 import sn.jappo.auth.domain.UserAccount;
 
 import java.time.Clock;
+import sn.jappo.shared.security.PlatformRole;
 
 /**
  * Crée le compte super-admin de la plateforme au démarrage s'il n'existe pas.
@@ -44,7 +45,7 @@ public class SuperAdminBootstrap implements ApplicationRunner {
     @Override
     @Transactional
     public void run(ApplicationArguments args) {
-        if (users.findByEmail(email).filter(u -> u.getPlatformRole() == UserAccount.PlatformRole.SUPER_ADMIN).isPresent()) return;
+        if (users.findByEmail(email).filter(u -> u.getPlatformRole() == PlatformRole.SUPER_ADMIN).isPresent()) return;
         UserAccount admin = users.findByEmail(email).orElseGet(() -> {
             UserAccount created = new UserAccount(email, "Admin", "JAPPO");
             created.setPasswordHash(encoder.encode(password));

@@ -1,17 +1,18 @@
-package sn.jappo.resource.app;
+package sn.jappo.cohort.app;
 
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import sn.jappo.cohort.app.People;
 import sn.jappo.cohort.domain.CohortActivity;
+import sn.jappo.cohort.domain.CohortRepositories.CohortActivityRepository;
 import sn.jappo.cohort.domain.CohortRepositories.CohortStepRepository;
 import sn.jappo.cohort.domain.CohortRepositories.EnrollmentRepository;
 import sn.jappo.cohort.domain.CohortRepositories.ProjectRepository;
 import sn.jappo.cohort.domain.CohortStep;
 import sn.jappo.cohort.domain.Enrollment;
 import sn.jappo.cohort.domain.Project;
+import sn.jappo.resource.app.ResourceRef;
+import sn.jappo.resource.app.ResourceService;
 import sn.jappo.resource.domain.Resource;
-import sn.jappo.resource.domain.ResourceRepository;
 import sn.jappo.shared.error.ApiException;
 import sn.jappo.shared.security.CurrentMember;
 
@@ -44,20 +45,20 @@ public class PersonalResourceService {
     public record Library(List<Project> projects, List<Received> received, List<Personal> personal) {
     }
 
-    private final ResourceRepository resources;
     private final ResourceService library;
     private final ProjectRepository projects;
     private final EnrollmentRepository enrollments;
     private final CohortStepRepository steps;
+    private final CohortActivityRepository activities;
     private final People people;
 
-    public PersonalResourceService(ResourceRepository resources, ResourceService library, ProjectRepository projects,
-                                   EnrollmentRepository enrollments, CohortStepRepository steps, People people) {
-        this.resources = resources;
+    public PersonalResourceService(ResourceService library, ProjectRepository projects, EnrollmentRepository enrollments,
+                                   CohortStepRepository steps, CohortActivityRepository activities, People people) {
         this.library = library;
         this.projects = projects;
         this.enrollments = enrollments;
         this.steps = steps;
+        this.activities = activities;
         this.people = people;
     }
 
@@ -74,9 +75,9 @@ public class PersonalResourceService {
         Set<UUID> cohortIds = latest.values().stream().map(Enrollment::getCohortId).collect(Collectors.toSet());
         Map<UUID, CohortStep> stepsById = cohortIds.isEmpty() ? Map.of() : steps.findAllByCohortIdIn(cohortIds).stream()
                 .collect(Collectors.toMap(CohortStep::getId, Function.identity()));
-        List<Object[]> attached = cohortIds.isEmpty() ? List.of() : resources.attachedInCohorts(cohortIds);
+        List<Object[]> attached = cohortIds.isEmpty() ? List.of() : activities.attachedResources(cohortIds);
 
-        List<Resource> personal = resources.personal(current.memberId(), projectsById.isEmpty() ? Set.of(new UUID(0, 0)) : projectsById.keySet());
+        List<Resource> personal = library.personal(current.memberId(), projectsById.keySet());
         Set<UUID> ids = new HashSet<>();
         attached.forEach(row -> ids.add((UUID) row[1]));
         personal.forEach(r -> ids.add(r.getId()));
@@ -110,35 +111,24 @@ public class PersonalResourceService {
     /** Ajoute une ressource à soi ; `projectId` : la partager tout de suite avec les porteurs de ce projet. */
     @Transactional
     public Personal create(CurrentMember current, String title, String description, UUID fileId, String url, UUID projectId) {
-        Resource resource = library.build(current, title, description, fileId, url).ownedBy(current.memberId());
-        resource.shareWith(checkProject(current, projectId));
-        resources.saveAndFlush(resource);
-        return find(current, resource.getId());
+        UUID id = library.createPersonal(current, title, description, fileId, url, checkProject(current, projectId));
+        return find(current, id);
     }
 
     /** Titre, description, adresse d'un lien, partage : l'auteur seulement. */
     @Transactional
     public Personal update(CurrentMember current, UUID id, String title, String description, String url, UUID projectId) {
-        Resource resource = owned(current, id);
-        if (title == null || title.isBlank()) throw ApiException.invalid("title", "REQUIRED", "Donnez un titre à la ressource.");
-        resource.describe(title.strip(), ResourceService.blankToNull(description));
-        if (url != null && resource.getKind() == Resource.Kind.LINK) resource.moveTo(ResourceService.checkUrl(url));
-        resource.shareWith(checkProject(current, projectId));
-        resources.flush();
+        library.updatePersonal(current, id, title, description, url, checkProject(current, projectId));
         return find(current, id);
     }
 
     @Transactional
     public void delete(CurrentMember current, UUID id) {
-        resources.delete(owned(current, id));
+        library.deletePersonal(current, id);
     }
 
     private Personal find(CurrentMember current, UUID id) {
         return mine(current).personal().stream().filter(p -> p.entity().getId().equals(id)).findFirst().orElseThrow(ApiException::notFound);
-    }
-
-    private Resource owned(CurrentMember current, UUID id) {
-        return resources.findById(id).filter(r -> current.memberId().equals(r.getOwnerMemberId())).orElseThrow(ApiException::notFound);
     }
 
     /** On ne partage qu'avec un projet que l'on porte. */

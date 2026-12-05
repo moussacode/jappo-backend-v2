@@ -1,4 +1,4 @@
-package sn.jappo.resource.api;
+package sn.jappo.cohort.api;
 
 import io.swagger.v3.oas.annotations.Operation;
 import jakarta.validation.Valid;
@@ -14,7 +14,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 import sn.jappo.cohort.domain.Project;
-import sn.jappo.resource.app.PersonalResourceService;
+import sn.jappo.cohort.app.PersonalResourceService;
 import sn.jappo.resource.app.ResourceRef;
 import sn.jappo.shared.security.Action;
 import sn.jappo.shared.security.Authorize;

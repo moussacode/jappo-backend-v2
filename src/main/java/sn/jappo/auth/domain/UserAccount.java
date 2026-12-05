@@ -9,13 +9,13 @@ import sn.jappo.shared.domain.BaseEntity;
 
 import java.time.Instant;
 import java.util.Locale;
+import sn.jappo.shared.security.PlatformRole;
 
 /** Compte de connexion d'une personne (global : une personne, un compte, plusieurs structures). */
 @Entity
 @Table(name = "user_account")
 public class UserAccount extends BaseEntity {
 
-    public enum PlatformRole { USER, SUPER_ADMIN }
 
     @Column(nullable = false, length = 254)
     private String email;

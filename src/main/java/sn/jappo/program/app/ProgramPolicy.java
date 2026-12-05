@@ -1,7 +1,7 @@
 package sn.jappo.program.app;
 
 import org.springframework.stereotype.Component;
-import sn.jappo.organization.domain.MemberRole;
+import sn.jappo.shared.security.MemberRole;
 import sn.jappo.program.domain.Program;
 import sn.jappo.shared.error.ApiException;
 import sn.jappo.shared.security.CurrentMember;

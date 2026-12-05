@@ -1,13 +1,13 @@
 package sn.jappo.shared.security;
 
-import sn.jappo.organization.domain.MemberRole;
+import sn.jappo.shared.security.MemberRole;
 
 import java.util.EnumSet;
 import java.util.Set;
 
-import static sn.jappo.organization.domain.MemberRole.ADMIN;
-import static sn.jappo.organization.domain.MemberRole.FACILITATOR;
-import static sn.jappo.organization.domain.MemberRole.PARTICIPANT;
+import static sn.jappo.shared.security.MemberRole.ADMIN;
+import static sn.jappo.shared.security.MemberRole.FACILITATOR;
+import static sn.jappo.shared.security.MemberRole.PARTICIPANT;
 
 /**
  * Actions protégées des routes /orgs/{orgId}/… et rôles autorisés au niveau de la route.

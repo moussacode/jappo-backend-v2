@@ -9,7 +9,6 @@ import sn.jappo.auth.domain.AuthRepositories.OneTimeTokenRepository;
 import sn.jappo.auth.domain.AuthRepositories.UserAccountRepository;
 import sn.jappo.auth.domain.OneTimeToken;
 import sn.jappo.auth.domain.UserAccount;
-import sn.jappo.organization.app.OrganizationService;
 import sn.jappo.shared.config.AppProperties;
 import sn.jappo.shared.error.ApiException;
 import sn.jappo.shared.mail.Mailer;
@@ -20,6 +19,7 @@ import sn.jappo.shared.security.SecureTokens;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.Optional;
 import java.util.UUID;
 
 /**
@@ -37,7 +37,8 @@ public class AuthService {
     public record Session(String accessToken, long expiresInSeconds, RefreshTokenService.Issued refresh, UUID userId) {
     }
 
-    public record SignupCommand(String firstName, String lastName, String email, String password, String organizationName) {
+    /** Un compte à créer (inscription). */
+    public record NewAccount(String firstName, String lastName, String email, String password) {
     }
 
     private static final Duration VERIFICATION_TTL = Duration.ofDays(2);
@@ -46,7 +47,6 @@ public class AuthService {
     private final UserAccountRepository users;
     private final OneTimeTokenRepository oneTimeTokens;
     private final RefreshTokenService refreshTokens;
-    private final OrganizationService organizations;
     private final PasswordEncoder encoder;
     private final PasswordPolicy passwordPolicy;
     private final JwtService jwt;
@@ -60,13 +60,12 @@ public class AuthService {
     private final TransactionTemplate transaction;
 
     public AuthService(UserAccountRepository users, OneTimeTokenRepository oneTimeTokens, RefreshTokenService refreshTokens,
-                       OrganizationService organizations, PasswordEncoder encoder, PasswordPolicy passwordPolicy,
+                       PasswordEncoder encoder, PasswordPolicy passwordPolicy,
                        JwtService jwt, GoogleTokenVerifier google, Mailer mailer, RateLimiter rateLimiter,
                        AppProperties properties, Clock clock, PlatformTransactionManager transactionManager) {
         this.users = users;
         this.oneTimeTokens = oneTimeTokens;
         this.refreshTokens = refreshTokens;
-        this.organizations = organizations;
         this.encoder = encoder;
         this.passwordPolicy = passwordPolicy;
         this.jwt = jwt;
@@ -80,13 +79,15 @@ public class AuthService {
     }
 
     /**
-     * Crée le compte, la structure et l'admin, puis envoie le lien de vérification.
-     * Hors transaction : la structure et son admin sont créés en deux temps (voir OrganizationService).
+     * Crée un compte en attente de vérification de l'adresse. Si l'adresse a déjà un compte, rien
+     * n'est créé (vide) et la personne en est prévenue par email : l'appelant répond pareil dans
+     * les deux cas, sans révéler qu'un compte existe. Hors transaction : l'inscription
+     * (organization.SignupService) crée ensuite la structure, puis envoie la vérification.
      */
-    public void signup(SignupCommand command, ClientInfo client) {
+    public Optional<UUID> register(NewAccount account, ClientInfo client) {
         rateLimiter.check("signup:ip:" + client.ip(), 5, Duration.ofHours(1));
-        String email = UserAccount.normalizeEmail(command.email());
-        passwordPolicy.check(command.password(), email);
+        String email = UserAccount.normalizeEmail(account.email());
+        passwordPolicy.check(account.password(), email);
         if (users.existsByEmail(email)) {
             mailer.send(email, "Votre compte JAPPO existe déjà", """
                     Bonjour,
@@ -98,20 +99,24 @@ public class AuthService {
                     Si vous n'êtes pas à l'origine de cette demande, ignorez ce message.
 
                     L'équipe JAPPO""".formatted(properties.frontendUrl(), properties.frontendUrl()));
-            return;
+            return Optional.empty();
         }
         UserAccount created = transaction.execute(s -> {
-            UserAccount user = new UserAccount(email, command.firstName(), command.lastName());
-            user.setPasswordHash(encoder.encode(command.password()));
+            UserAccount user = new UserAccount(email, account.firstName(), account.lastName());
+            user.setPasswordHash(encoder.encode(account.password()));
             return users.save(user);
         });
-        try {
-            organizations.createWithAdmin(command.organizationName(), created.getId());
-        } catch (RuntimeException e) {
-            transaction.executeWithoutResult(s -> users.deleteById(created.getId()));
-            throw e;
-        }
-        transaction.executeWithoutResult(s -> sendVerification(users.findById(created.getId()).orElseThrow()));
+        return Optional.of(created.getId());
+    }
+
+    /** Annule un compte tout juste créé, quand l'inscription n'a pas pu aller au bout. */
+    public void discardRegistration(UUID userId) {
+        transaction.executeWithoutResult(s -> users.deleteById(userId));
+    }
+
+    /** Envoie le lien de vérification d'un compte tout juste créé. */
+    public void sendVerification(UUID userId) {
+        transaction.executeWithoutResult(s -> sendVerification(users.findById(userId).orElseThrow()));
     }
 
     @Transactional

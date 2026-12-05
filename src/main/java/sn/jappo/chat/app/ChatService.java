@@ -19,7 +19,7 @@ import sn.jappo.cohort.domain.Project;
 import sn.jappo.file.app.FileService;
 import sn.jappo.file.domain.StoredFile;
 import sn.jappo.organization.domain.Member;
-import sn.jappo.organization.domain.MemberRole;
+import sn.jappo.shared.security.MemberRole;
 import sn.jappo.organization.domain.OrganizationRepositories.MemberRepository;
 import sn.jappo.realtime.RealtimePublisher;
 import sn.jappo.resource.app.ResourceRef;
@@ -373,15 +373,9 @@ public class ChatService {
     }
 
     private void checkShareable(CurrentMember current, UUID resourceId) {
-        Resource r = resources.findById(resourceId).orElseThrow(() -> ApiException.invalid("resourceId", "UNKNOWN_RESOURCE", "Cette ressource est introuvable."));
-        boolean ok;
-        if (r.isPersonal()) {
-            ok = r.getOwnerMemberId().equals(current.memberId())
-                    || (r.getProjectId() != null && projects.findById(r.getProjectId()).map(p -> p.isHeldBy(current.memberId())).orElse(false));
-        } else {
-            ok = !current.is(MemberRole.PARTICIPANT) || resources.visibleToHolder(resourceId, current.memberId());
+        if (!resourceService.visibleTo(current, resourceId)) {
+            throw ApiException.invalid("resourceId", "UNKNOWN_RESOURCE", "Cette ressource est introuvable.");
         }
-        if (!ok) throw ApiException.invalid("resourceId", "UNKNOWN_RESOURCE", "Cette ressource est introuvable.");
     }
 
     // ------------------------------------------------------------------ interne : vues

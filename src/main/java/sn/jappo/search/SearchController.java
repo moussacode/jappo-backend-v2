@@ -10,7 +10,7 @@ import sn.jappo.cohort.app.People;
 import sn.jappo.cohort.app.ProjectListService;
 import sn.jappo.cohort.domain.Cohort;
 import sn.jappo.cohort.domain.Enrollment;
-import sn.jappo.organization.domain.MemberRole;
+import sn.jappo.shared.security.MemberRole;
 import sn.jappo.program.domain.Activity;
 import sn.jappo.shared.error.ApiException;
 import sn.jappo.shared.security.Action;

@@ -29,6 +29,7 @@ import java.util.Map;
 import java.util.UUID;
 import java.util.function.Function;
 import java.util.stream.Collectors;
+import sn.jappo.shared.security.MemberRole;
 
 /**
  * File d'envoi des emails de notification (« outbox ») : toutes les minutes, envoie ce qui est dû,
@@ -114,7 +115,7 @@ public class NotificationMailer {
 
     private void send(Organization org, Member member, UserAccount user, List<Notification> items) {
         String base = properties.frontendUrl() + "/s/" + org.getSlug() + "/";
-        String settings = base + (member.getRole() == sn.jappo.organization.domain.MemberRole.PARTICIPANT ? "parcours" : "accueil") + "?panneau=compte";
+        String settings = base + (member.getRole() == sn.jappo.shared.security.MemberRole.PARTICIPANT ? "parcours" : "accueil") + "?panneau=compte";
         StringBuilder body = new StringBuilder("Bonjour ").append(user.getFirstName()).append(",\n\n");
         String subject;
         if (items.size() == 1) {

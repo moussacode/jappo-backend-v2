@@ -1,6 +1,6 @@
 package sn.jappo.organization.app;
 
-import sn.jappo.organization.domain.MemberRole;
+import sn.jappo.shared.security.MemberRole;
 
 import java.util.UUID;
 

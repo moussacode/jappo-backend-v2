@@ -16,7 +16,6 @@ import sn.jappo.auth.api.dto.AuthDtos.GoogleRequest;
 import sn.jappo.auth.api.dto.AuthDtos.LoginRequest;
 import sn.jappo.auth.api.dto.AuthDtos.ResetPasswordRequest;
 import sn.jappo.auth.api.dto.AuthDtos.SessionResponse;
-import sn.jappo.auth.api.dto.AuthDtos.SignupRequest;
 import sn.jappo.auth.api.dto.AuthDtos.TokenRequest;
 import sn.jappo.auth.app.AuthService;
 import sn.jappo.shared.error.ApiException;
@@ -34,14 +33,6 @@ public class AuthController {
     public AuthController(AuthService auth, RefreshCookie cookie) {
         this.auth = auth;
         this.cookie = cookie;
-    }
-
-    @Operation(summary = "Créer son compte et sa structure", description = "Public. Réponse identique que l'email existe ou non ; un lien de vérification est envoyé.")
-    @PostMapping("/signup")
-    public ResponseEntity<Accepted> signup(@Valid @RequestBody SignupRequest body, HttpServletRequest request) {
-        auth.signup(new AuthService.SignupCommand(body.firstName(), body.lastName(), body.email(), body.password(),
-                body.organizationName()), client(request));
-        return ResponseEntity.accepted().body(new Accepted("Vérifiez votre boîte mail : un lien d'activation vous a été envoyé."));
     }
 
     @Operation(summary = "Se connecter", description = "Public. 5 essais par minute (IP et email). Pose le cookie de renouvellement.")

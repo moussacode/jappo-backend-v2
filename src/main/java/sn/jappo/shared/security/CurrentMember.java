@@ -2,7 +2,7 @@ package sn.jappo.shared.security;
 
 import org.springframework.web.context.request.RequestAttributes;
 import org.springframework.web.context.request.RequestContextHolder;
-import sn.jappo.organization.domain.MemberRole;
+import sn.jappo.shared.security.MemberRole;
 import sn.jappo.shared.error.ApiException;
 
 import java.util.UUID;

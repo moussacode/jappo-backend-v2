@@ -15,7 +15,7 @@ import sn.jappo.cohort.domain.Enrollment;
 import sn.jappo.cohort.domain.Project;
 import sn.jappo.organization.app.CohortEnrollmentPort;
 import sn.jappo.organization.domain.Member;
-import sn.jappo.organization.domain.MemberRole;
+import sn.jappo.shared.security.MemberRole;
 import sn.jappo.organization.domain.OrganizationRepositories.MemberRepository;
 import sn.jappo.organization.domain.OrganizationRepositories.OrganizationRepository;
 import sn.jappo.program.app.CohortUsage;

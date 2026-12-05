@@ -9,7 +9,7 @@ import sn.jappo.cohort.app.CohortService;
 import sn.jappo.cohort.app.ProjectListService;
 import sn.jappo.cohort.domain.Cohort;
 import sn.jappo.organization.domain.Member;
-import sn.jappo.organization.domain.MemberRole;
+import sn.jappo.shared.security.MemberRole;
 import sn.jappo.organization.domain.OrganizationRepositories.MemberRepository;
 import sn.jappo.program.domain.Activity;
 import sn.jappo.program.domain.Program;

@@ -17,8 +17,6 @@ import org.springframework.web.cors.CorsConfigurationSource;
 import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
 import org.springframework.web.servlet.config.annotation.InterceptorRegistry;
 import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
-import sn.jappo.organization.domain.OrganizationRepositories.MemberRepository;
-import sn.jappo.organization.domain.OrganizationRepositories.OrganizationRepository;
 import sn.jappo.shared.config.AppProperties;
 import sn.jappo.shared.error.Problems;
 
@@ -51,8 +49,8 @@ public class SecurityConfig implements WebMvcConfigurer {
     }
 
     @Bean
-    SecurityFilterChain api(HttpSecurity http, AccessTokenAuthenticator authenticator, MemberRepository members,
-                            OrganizationRepository organizations, Problems problems) throws Exception {
+    SecurityFilterChain api(HttpSecurity http, AccessTokenAuthenticator authenticator, OrganizationAccess access,
+                            Problems problems) throws Exception {
         http
                 // Aucune session ni cookie d'authentification : le seul cookie (renouvellement) est
                 // protégé par SameSite=Strict et le contrôle de l'origine (AuthController).
@@ -81,7 +79,7 @@ public class SecurityConfig implements WebMvcConfigurer {
                         .accessDeniedHandler((req, res, ex) ->
                                 problems.write(res, HttpStatus.FORBIDDEN, "FORBIDDEN", "Vous n'avez pas le droit de faire cette action.")))
                 .addFilterBefore(new JwtAuthenticationFilter(authenticator), UsernamePasswordAuthenticationFilter.class)
-                .addFilterAfter(new OrganizationContextFilter(members, organizations, problems), JwtAuthenticationFilter.class);
+                .addFilterAfter(new OrganizationContextFilter(access, problems), JwtAuthenticationFilter.class);
         return http.build();
     }
 
