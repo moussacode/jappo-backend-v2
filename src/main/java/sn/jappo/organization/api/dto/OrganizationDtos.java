@@ -37,11 +37,13 @@ public final class OrganizationDtos {
 
     public record OrganizationResponse(UUID id, String name, String slug, String description, String email, String phone,
                                        String website, String countryCode, String city, String timezone,
-                                       int stalledThresholdDays, int reviewDelayDays) {
+                                       int stalledThresholdDays, int reviewDelayDays, Organization.Type type,
+                                       Integer foundedYear, String linkedinUrl, String address, boolean hasLogo) {
         public static OrganizationResponse of(Organization o) {
             return new OrganizationResponse(o.getId(), o.getName(), o.getSlug(), o.getDescription(), o.getEmail(),
                     o.getPhone(), o.getWebsite(), o.getCountryCode(), o.getCity(), o.getTimezone(),
-                    o.getStalledThresholdDays(), o.getReviewDelayDays());
+                    o.getStalledThresholdDays(), o.getReviewDelayDays(), o.getType(), o.getFoundedYear(), o.getLinkedinUrl(),
+                    o.getAddress(), o.getLogoFileId() != null);
         }
     }
 
@@ -50,12 +52,21 @@ public final class OrganizationDtos {
             @Size(max = 1000) String description,
             @Email @Size(max = 254) String email,
             @Size(max = 30) String phone,
-            @Size(max = 255) @Pattern(regexp = "^https?://.*", message = "L'adresse doit commencer par http:// ou https://.") String website,
-            @Pattern(regexp = "^[A-Za-z]{2}$", message = "Code pays sur deux lettres (ex. SN).") String countryCode,
+            @Size(max = 255) @Pattern(regexp = "^$|^https?://.*", message = "L'adresse doit commencer par http:// ou https://.") String website,
+            @Pattern(regexp = "^$|^[A-Za-z]{2}$", message = "Code pays sur deux lettres (ex. SN).") String countryCode,
             @Size(max = 100) String city,
             @Size(max = 64) String timezone,
             @Min(Organization.STALLED_MIN) @Max(Organization.STALLED_MAX) Integer stalledThresholdDays,
-            @Min(Organization.REVIEW_MIN) @Max(Organization.REVIEW_MAX) Integer reviewDelayDays) {
+            @Min(Organization.REVIEW_MIN) @Max(Organization.REVIEW_MAX) Integer reviewDelayDays,
+            /** Organization.Type ; vide : effacer. */
+            @Size(max = 30) String type,
+            /** 0 : effacer. */
+            Integer foundedYear,
+            @Size(max = 255) @Pattern(regexp = "^$|^https?://.*", message = "L'adresse doit commencer par http:// ou https://.") String linkedinUrl,
+            @Size(max = 255) String address) {
+    }
+
+    public record LogoRequest(@NotNull UUID fileId) {
     }
 
     public record MemberResponse(UUID id, UUID userId, String firstName, String lastName, String email, MemberRole role,

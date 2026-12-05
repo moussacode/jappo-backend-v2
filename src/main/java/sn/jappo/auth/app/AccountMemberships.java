@@ -11,7 +11,8 @@ import java.util.UUID;
  */
 public interface AccountMemberships {
 
-    record Membership(UUID organizationId, String organizationName, String organizationSlug, UUID memberId, MemberRole role) {
+    record Membership(UUID organizationId, String organizationName, String organizationSlug, UUID memberId, MemberRole role,
+                      boolean organizationHasLogo) {
     }
 
     /** Ses adhésions actives, dans des structures non suspendues, par nom de structure. */

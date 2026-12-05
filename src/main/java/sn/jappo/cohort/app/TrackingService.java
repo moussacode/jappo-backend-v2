@@ -60,9 +60,25 @@ public class TrackingService {
     public record StepDistribution(UUID stepId, String title, int projects) {
     }
 
-    /** Alerte du tableau de bord : LATE (retard), STALLED (bloqué), REVIEW (retour en attente). */
+    /**
+     * Alerte du tableau de bord : LATE (retard), STALLED (bloqué), REVIEW (livrable à relire).
+     * `overdue` : un livrable à relire attend depuis plus que le délai de retour de la structure
+     * (toujours vrai pour un retard ou un blocage).
+     */
     public record Alert(String type, UUID cohortId, String cohortName, UUID enrollmentId, String projectName, String detail, long days,
-                        UUID activityId) {
+                        UUID activityId, boolean overdue) {
+    }
+
+    /** Seuils de la structure (docs/produit.md, § 6.9). */
+    record Thresholds(int stalled, int review) {
+    }
+
+    /**
+     * Ce que les seuils déclencheraient aujourd'hui, pour régler en connaissance de cause : jours
+     * passés dans l'étape en cours par chaque projet en cours, et jours d'attente de chaque livrable
+     * rendu sans retour. Cohortes en cours de toute la structure.
+     */
+    public record AlertPreview(List<Integer> daysInStep, List<Integer> reviewWaitingDays) {
     }
 
     public record Dashboard(Program program, List<CohortSummary> cohorts, List<StepDistribution> distribution, int finished,
@@ -167,7 +183,7 @@ public class TrackingService {
         LocalDate today = cohortService.today();
         List<CohortSummary> summaries = visible.stream().map(c -> summary(c, views.getOrDefault(c.getId(), List.of()), today)).toList();
 
-        int stalledThreshold = stalledThreshold();
+        Thresholds thresholds = thresholds();
         Map<UUID, Integer> byStep = new LinkedHashMap<>();
         int finished = 0;
         List<Alert> alerts = new ArrayList<>();
@@ -179,7 +195,7 @@ public class TrackingService {
                 Progress.Result p = v.progress();
                 if (p.finished()) finished++;
                 else byStep.merge(p.currentStep().getSourceStepId(), 1, Integer::sum);
-                alerts.addAll(alerts(cohort, v, today, stalledThreshold));
+                alerts.addAll(alerts(cohort, v, today, thresholds));
             }
         }
         alerts.sort(Comparator.comparingLong(Alert::days).reversed());
@@ -211,7 +227,7 @@ public class TrackingService {
         // (leurs livrables à relire et leurs retards ne doivent pas disparaître).
         visible.removeIf(c -> found.get(c.getProgramId()).orElseThrow().isArchived()
                 && views.getOrDefault(c.getId(), List.of()).stream().noneMatch(v -> v.enrollment().isActive()));
-        int stalledThreshold = stalledThreshold();
+        Thresholds thresholds = thresholds();
 
         List<Alert> alerts = new ArrayList<>();
         int active = 0;
@@ -222,7 +238,7 @@ public class TrackingService {
                 if (!v.enrollment().isActive()) continue;
                 if (v.progress().finished()) finished++;
                 else active++;
-                alerts.addAll(alerts(cohort, v, today, stalledThreshold));
+                alerts.addAll(alerts(cohort, v, today, thresholds));
             }
         }
         // Les livrables à relire d'abord (le coach peut agir tout de suite), puis les plus anciens.
@@ -340,28 +356,57 @@ public class TrackingService {
     // ------------------------------------------------------------------ interne
 
     int stalledThreshold() {
-        return organizations.findById(TenantContext.require()).map(o -> o.getStalledThresholdDays()).orElse(21);
+        return thresholds().stalled();
+    }
+
+    Thresholds thresholds() {
+        return organizations.findById(TenantContext.require()).map(o -> new Thresholds(o.getStalledThresholdDays(), o.getReviewDelayDays()))
+                .orElse(new Thresholds(21, 5));
+    }
+
+    /** Admin : de quoi montrer l'effet des seuils avant de les enregistrer. */
+    @Transactional(readOnly = true)
+    public AlertPreview alertPreview() {
+        LocalDate today = cohortService.today();
+        ZoneId zone = cohortService.zone();
+        List<Cohort> running = cohorts.findAllByOrderByStartDateDesc().stream()
+                .filter(c -> c.status(today) == Cohort.Status.IN_PROGRESS).toList();
+        List<Integer> inStep = new ArrayList<>();
+        List<Integer> waiting = new ArrayList<>();
+        for (List<EnrollmentView> list : views(running).values()) {
+            for (EnrollmentView v : list) {
+                if (!v.enrollment().isActive()) continue;
+                Progress.Result p = v.progress();
+                if (!p.finished()) inStep.add((int) p.daysInStep());
+                for (Progress.StepStatus s : p.steps()) for (Progress.ActivityStatus a : s.activities()) {
+                    if (a.deliverable() == DeliverableStatus.SUBMITTED && a.submittedAt() != null) {
+                        waiting.add((int) Math.max(0, ChronoUnit.DAYS.between(a.submittedAt().atZone(zone).toLocalDate(), today)));
+                    }
+                }
+            }
+        }
+        return new AlertPreview(inStep, waiting);
     }
 
     /** Alertes d'un projet en cours : activités en retard, livrables rendus sans retour, étape qui n'avance plus. */
-    private List<Alert> alerts(Cohort cohort, EnrollmentView v, LocalDate today, int stalledThreshold) {
+    private List<Alert> alerts(Cohort cohort, EnrollmentView v, LocalDate today, Thresholds thresholds) {
         List<Alert> alerts = new ArrayList<>();
         Progress.Result p = v.progress();
         for (Progress.StepStatus s : p.steps()) {
             for (Progress.ActivityStatus a : s.activities()) {
                 if (a.state() == Progress.ActivityState.LATE) {
                     alerts.add(new Alert("LATE", cohort.getId(), cohort.getName(), v.enrollment().getId(), v.project().getName(),
-                            a.activity().getTitle(), ChronoUnit.DAYS.between(a.dueDate(), today), a.activity().getId()));
+                            a.activity().getTitle(), ChronoUnit.DAYS.between(a.dueDate(), today), a.activity().getId(), true));
                 } else if (a.deliverable() == DeliverableStatus.SUBMITTED && a.submittedAt() != null) {
                     long waiting = ChronoUnit.DAYS.between(a.submittedAt().atZone(cohortService.zone()).toLocalDate(), today);
                     alerts.add(new Alert("REVIEW", cohort.getId(), cohort.getName(), v.enrollment().getId(), v.project().getName(),
-                            a.activity().getTitle(), Math.max(0, waiting), a.activity().getId()));
+                            a.activity().getTitle(), Math.max(0, waiting), a.activity().getId(), waiting > thresholds.review()));
                 }
             }
         }
-        if (!p.finished() && p.daysInStep() > stalledThreshold) {
+        if (!p.finished() && p.daysInStep() > thresholds.stalled()) {
             alerts.add(new Alert("STALLED", cohort.getId(), cohort.getName(), v.enrollment().getId(), v.project().getName(),
-                    p.currentStep().getTitle(), p.daysInStep(), null));
+                    p.currentStep().getTitle(), p.daysInStep(), null, true));
         }
         return alerts;
     }

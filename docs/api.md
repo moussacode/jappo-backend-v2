@@ -242,9 +242,12 @@ Sauf indication, les chemins commencent par `/api/v1/orgs/{orgId}`. Dans la colo
 
 | Méthode | Chemin | Droits | Rôle |
 |---|---|---|---|
-| GET | `` (la structure) | M | Profil, fuseau, seuils d'alerte |
-| PATCH | `` | A | Profil, fuseau, `stalledThresholdDays`, `reviewDelayDays` |
-| PUT | `/logo` | A | Remplacer le logo (fichier déjà téléversé) |
+| GET | `` (la structure) | M | Profil (dont `type`, `foundedYear`, `address`, `linkedinUrl`, `hasLogo`), fuseau, seuils d'alerte |
+| PATCH | `` | A | Profil, fuseau, `stalledThresholdDays`, `reviewDelayDays` ; null : inchangé, chaîne vide : effacé, `foundedYear` 0 : effacé. `type` : `INCUBATOR`, `ACCELERATOR`, `TIERS_LIEU`, `NGO`, `UNIVERSITY`, `PUBLIC`, `OTHER` |
+| PUT | `/logo` | A | Remplacer le logo (image PNG, JPEG ou WebP déjà téléversée, 2 Mo au plus) |
+| DELETE | `/logo` | A | Retirer le logo |
+| GET | `/logo` | M | L'image du logo (`organizationHasLogo` dans `/me` dit s'il existe) |
+| GET | `/alert-preview` | A | Effet des seuils : jours dans l'étape de chaque projet en cours, jours d'attente de chaque livrable rendu (cohortes en cours) |
 | GET | `/members` | A ; C (coachs, et entrepreneurs de ses cohortes) | Liste paginée, filtres `role`, `q`, `cohortId` ; tri `name`, `joinedAt` |
 | GET | `/members/{id}` | A ; C (même périmètre) | Membre, ses cohortes et projets |
 | PATCH | `/members/{id}` | A | Changer le rôle (refusé si c'est le dernier admin) |
@@ -387,7 +390,8 @@ Précisions (étape 9) :
   personne qui rend.
 - Les cohortes et participations renvoient `toReviewCount` ; Mon parcours renvoie, par activité,
   `deliverableStatus` et `versionCount`. Le tableau de bord ajoute l'alerte `REVIEW` (retour en
-  attente) avec `activityId`.
+  attente) avec `activityId` ; chaque alerte porte `overdue` (pour `REVIEW` : attente au-delà du
+  délai de retour de la structure ; toujours vrai pour `LATE` et `STALLED`).
 - Notifications (étape 10) : voir § 8.10.
 
 ### 8.7 Ressources et fichiers

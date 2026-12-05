@@ -18,6 +18,9 @@ public class Organization extends BaseEntity {
 
     public static final int STALLED_MIN = 3, STALLED_MAX = 180, REVIEW_MIN = 1, REVIEW_MAX = 30;
 
+    /** Type de structure d'accompagnement (profil). */
+    public enum Type { INCUBATOR, ACCELERATOR, TIERS_LIEU, NGO, UNIVERSITY, PUBLIC, OTHER }
+
     @Column(nullable = false, length = 150)
     private String name;
 
@@ -27,6 +30,13 @@ public class Organization extends BaseEntity {
     @Column(length = 1000)
     private String description;
 
+    @jakarta.persistence.Enumerated(jakarta.persistence.EnumType.STRING)
+    @Column(name = "org_type", length = 30)
+    private Type type;
+
+    @Column(name = "founded_year")
+    private Short foundedYear;
+
     @Column(length = 254)
     private String email;
 
@@ -34,6 +44,12 @@ public class Organization extends BaseEntity {
     private String phone;
 
     private String website;
+
+    @Column(name = "linkedin_url")
+    private String linkedinUrl;
+
+    @Column(length = 255)
+    private String address;
 
     @Column(name = "country_code", length = 2, columnDefinition = "char(2)")
     private String countryCode;
@@ -76,6 +92,16 @@ public class Organization extends BaseEntity {
         this.timezone = timezone;
     }
 
+    /** Type, année de création, page LinkedIn et adresse (null : non renseigné). */
+    public void updateDetails(Type type, Integer foundedYear, String linkedinUrl, String address) {
+        this.type = type;
+        this.foundedYear = foundedYear == null ? null : foundedYear.shortValue();
+        this.linkedinUrl = linkedinUrl;
+        this.address = address;
+    }
+
+    public void setLogo(UUID fileId) { this.logoFileId = fileId; }
+
     public void updateThresholds(int stalledThresholdDays, int reviewDelayDays) {
         this.stalledThresholdDays = (short) stalledThresholdDays;
         this.reviewDelayDays = (short) reviewDelayDays;
@@ -89,6 +115,11 @@ public class Organization extends BaseEntity {
     public String getSlug() { return slug; }
     public String getDescription() { return description; }
     public String getEmail() { return email; }
+    public Type getType() { return type; }
+    public Integer getFoundedYear() { return foundedYear == null ? null : foundedYear.intValue(); }
+    public String getLinkedinUrl() { return linkedinUrl; }
+    public String getAddress() { return address; }
+    public UUID getLogoFileId() { return logoFileId; }
     public String getPhone() { return phone; }
     public String getWebsite() { return website; }
     public String getCountryCode() { return countryCode; }

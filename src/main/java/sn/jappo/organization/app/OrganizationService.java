@@ -4,11 +4,14 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
+import sn.jappo.file.app.FileService;
+import sn.jappo.file.domain.StoredFile;
 import sn.jappo.organization.domain.Member;
 import sn.jappo.organization.domain.Organization;
 import sn.jappo.organization.domain.OrganizationRepositories.MemberRepository;
 import sn.jappo.organization.domain.OrganizationRepositories.OrganizationRepository;
 import sn.jappo.shared.error.ApiException;
+import sn.jappo.shared.security.CurrentMember;
 import sn.jappo.shared.security.MemberRole;
 import sn.jappo.shared.tenant.TenantContext;
 
@@ -16,25 +19,37 @@ import java.text.Normalizer;
 import java.time.Clock;
 import java.time.DateTimeException;
 import java.time.ZoneId;
+import java.time.Year;
 import java.util.Locale;
+import java.util.Set;
 import java.util.UUID;
 
-/** Structure : création (avec son premier admin), profil et seuils d'alerte. */
+/** Structure : création (avec son premier admin), profil, logo et seuils d'alerte. */
 @Service
 public class OrganizationService {
 
+    /**
+     * Modification partielle : null laisse le champ tel quel ; une chaîne vide efface un champ
+     * facultatif ; `foundedYear` à 0 efface l'année.
+     */
     public record ProfileUpdate(String name, String description, String email, String phone, String website,
                                 String countryCode, String city, String timezone,
-                                Integer stalledThresholdDays, Integer reviewDelayDays) {
+                                Integer stalledThresholdDays, Integer reviewDelayDays,
+                                String type, Integer foundedYear, String linkedinUrl, String address) {
     }
+
+    public static final long MAX_LOGO_BYTES = 2L * 1024 * 1024;
+    private static final Set<String> LOGO_TYPES = Set.of("image/png", "image/jpeg", "image/webp");
 
     private final OrganizationRepository organizations;
     private final MemberRepository members;
     private final Clock clock;
     private final TransactionTemplate transaction;
+    private final FileService files;
 
     public OrganizationService(OrganizationRepository organizations, MemberRepository members, Clock clock,
-                               PlatformTransactionManager transactionManager) {
+                               PlatformTransactionManager transactionManager, FileService files) {
+        this.files = files;
         this.organizations = organizations;
         this.members = members;
         this.clock = clock;
@@ -73,15 +88,23 @@ public class OrganizationService {
         } catch (DateTimeException e) {
             throw ApiException.invalid("timezone", "INVALID_TIMEZONE", "Fuseau horaire inconnu.");
         }
+        if (update.name() != null && update.name().isBlank()) {
+            throw ApiException.invalid("name", "REQUIRED", "Indiquez le nom de la structure.");
+        }
         organization.updateProfile(
                 update.name() == null ? organization.getName() : update.name(),
-                update.description() == null ? organization.getDescription() : update.description(),
-                update.email() == null ? organization.getEmail() : update.email(),
-                update.phone() == null ? organization.getPhone() : update.phone(),
-                update.website() == null ? organization.getWebsite() : update.website(),
-                update.countryCode() == null ? organization.getCountryCode() : update.countryCode().toUpperCase(Locale.ROOT),
-                update.city() == null ? organization.getCity() : update.city(),
+                or(update.description(), organization.getDescription()),
+                or(update.email(), organization.getEmail()),
+                or(update.phone(), organization.getPhone()),
+                or(update.website(), organization.getWebsite()),
+                update.countryCode() == null ? organization.getCountryCode() : blankToNull(update.countryCode().toUpperCase(Locale.ROOT)),
+                or(update.city(), organization.getCity()),
                 timezone);
+        organization.updateDetails(
+                update.type() == null ? organization.getType() : type(update.type()),
+                update.foundedYear() == null ? organization.getFoundedYear() : foundedYear(update.foundedYear()),
+                or(update.linkedinUrl(), organization.getLinkedinUrl()),
+                or(update.address(), organization.getAddress()));
         int stalled = update.stalledThresholdDays() == null ? organization.getStalledThresholdDays() : update.stalledThresholdDays();
         int review = update.reviewDelayDays() == null ? organization.getReviewDelayDays() : update.reviewDelayDays();
         if (stalled < Organization.STALLED_MIN || stalled > Organization.STALLED_MAX) {
@@ -94,6 +117,62 @@ public class OrganizationService {
         }
         organization.updateThresholds(stalled, review);
         return organization;
+    }
+
+    /** Logo : image PNG, JPEG ou WebP déjà téléversée, 2 Mo au plus. */
+    @Transactional
+    public Organization setLogo(CurrentMember current, UUID fileId) {
+        Organization organization = current();
+        StoredFile file = files.claim(current, fileId);
+        if (!LOGO_TYPES.contains(file.getContentType())) {
+            throw ApiException.invalid("fileId", "IMAGE", "Le logo doit être une image PNG, JPEG ou WebP.");
+        }
+        if (file.getSizeBytes() > MAX_LOGO_BYTES) throw ApiException.invalid("fileId", "SIZE", "Le logo ne doit pas dépasser 2 Mo.");
+        organization.setLogo(file.getId());
+        organizations.flush();
+        return organization;
+    }
+
+    @Transactional
+    public Organization removeLogo() {
+        Organization organization = current();
+        organization.setLogo(null);
+        organizations.flush();
+        return organization;
+    }
+
+    @Transactional(readOnly = true)
+    public FileService.Download logo() {
+        Organization organization = current();
+        if (organization.getLogoFileId() == null) throw ApiException.notFound();
+        return files.open(files.get(organization.getLogoFileId()));
+    }
+
+    /** Champ facultatif : null le laisse tel quel, une chaîne vide l'efface. */
+    private static String or(String value, String current) {
+        return value == null ? current : blankToNull(value);
+    }
+
+    private static String blankToNull(String value) {
+        return value == null || value.isBlank() ? null : value.strip();
+    }
+
+    private static Organization.Type type(String value) {
+        if (value.isBlank()) return null;
+        try {
+            return Organization.Type.valueOf(value);
+        } catch (IllegalArgumentException e) {
+            throw ApiException.invalid("type", "UNKNOWN_TYPE", "Type de structure inconnu.");
+        }
+    }
+
+    private Integer foundedYear(int year) {
+        if (year == 0) return null;
+        int now = Year.now(clock).getValue();
+        if (year < 1900 || year > now) {
+            throw ApiException.invalid("foundedYear", "RANGE", "L'année de création doit être comprise entre 1900 et " + now + ".");
+        }
+        return year;
     }
 
     private String uniqueSlug(String name) {

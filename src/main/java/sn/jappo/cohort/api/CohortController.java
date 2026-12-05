@@ -134,6 +134,15 @@ public class CohortController {
         return new Items<>(views.stream().map(v -> EnrollmentResponse.of(v, names)).toList());
     }
 
+    @Operation(summary = "Effet des seuils d'alerte", description = "Admin. Jours passés dans l'étape par chaque projet en cours, et "
+            + "jours d'attente de chaque livrable rendu sans retour (cohortes en cours) : l'écran Paramètres compte ce que "
+            + "des seuils donnés signaleraient aujourd'hui.")
+    @Authorize(Action.ORGANIZATION_UPDATE)
+    @GetMapping("/alert-preview")
+    public TrackingService.AlertPreview alertPreview(@PathVariable UUID orgId) {
+        return tracking.alertPreview();
+    }
+
     @Operation(summary = "Ajuster une échéance", description = "Date propre à la cohorte ; null pour revenir au début + N jours.")
     @Authorize(Action.COHORT_PLAN)
     @PatchMapping("/cohort-activities/{activityId}")
