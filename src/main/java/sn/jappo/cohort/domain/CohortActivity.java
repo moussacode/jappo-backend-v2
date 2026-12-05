@@ -15,6 +15,7 @@ import jakarta.persistence.Table;
 import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.type.SqlTypes;
 import sn.jappo.program.domain.Activity;
+import sn.jappo.program.domain.Positioned;
 import sn.jappo.shared.domain.TenantEntity;
 
 import java.time.Instant;
@@ -32,7 +33,7 @@ import java.util.stream.Collectors;
  */
 @Entity
 @Table(name = "cohort_activity")
-public class CohortActivity extends TenantEntity {
+public class CohortActivity extends TenantEntity implements Positioned {
 
     public enum Origin { PROGRAM, COHORT, ENROLLMENT }
 
@@ -123,6 +124,43 @@ public class CohortActivity extends TenantEntity {
         return a;
     }
 
+    /**
+     * Activité ajoutée dans la cohorte : pour toute la cohorte (COHORT), ou ponctuelle pour un seul
+     * projet (ENROLLMENT, avec sa participation). Placée hors plage, le temps d'être rangée.
+     */
+    public static CohortActivity added(UUID cohortId, UUID cohortStepId, UUID enrollmentId, Activity.Content content,
+                                       LocalDate dueDateOverride, int position) {
+        CohortActivity a = new CohortActivity();
+        a.cohortId = cohortId;
+        a.cohortStepId = cohortStepId;
+        a.origin = enrollmentId == null ? Origin.COHORT : Origin.ENROLLMENT;
+        a.enrollmentId = enrollmentId;
+        a.position = position;
+        a.apply(content, dueDateOverride);
+        return a;
+    }
+
+    /** Contenu complet (activités ajoutées dans la cohorte seulement ; l'appelant le vérifie). */
+    public void apply(Activity.Content content, LocalDate dueDateOverride) {
+        this.title = content.title();
+        this.description = content.description();
+        this.kind = content.kind();
+        this.required = content.required();
+        this.dueOffsetDays = content.dueOffsetDays();
+        this.dueDateOverride = dueDateOverride;
+        this.deliverableFormat = content.deliverableFormat();
+        this.documentTemplateId = content.deliverableFormat() == Activity.DeliverableFormat.DOCUMENT ? content.documentTemplateId() : null;
+    }
+
+    /** Ajoutée dans la cohorte (et non copiée du programme) : elle se modifie et se supprime. */
+    public boolean isAdded() { return origin != Origin.PROGRAM; }
+
+    public void moveTo(UUID cohortStepId) { this.cohortStepId = cohortStepId; }
+
+    public void delete(Instant at) { this.deletedAt = at; }
+
+    public void restore() { this.deletedAt = null; }
+
     /** Échéance effective, ou null si l'activité n'en a pas. */
     public LocalDate dueDate(LocalDate cohortStart) {
         if (dueDateOverride != null) return dueDateOverride;
@@ -151,7 +189,8 @@ public class CohortActivity extends TenantEntity {
     public LocalDate getDueDateOverride() { return dueDateOverride; }
     public Activity.DeliverableFormat getDeliverableFormat() { return deliverableFormat; }
     public UUID getDocumentTemplateId() { return documentTemplateId; }
-    public int getPosition() { return position; }
+    @Override public int getPosition() { return position; }
+    @Override public void setPosition(int position) { this.position = position; }
     public Instant getDetachedAt() { return detachedAt; }
     /** Ressources jointes (identifiants), sans ordre particulier. */
     public Set<UUID> resourceIds() {

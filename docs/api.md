@@ -205,6 +205,7 @@ Details** (RFC 9457), type `application/problem+json` :
 | `deliverable.comment_created` | Porteurs et coachs de la cohorte, sauf l'auteur |
 | `meeting.scheduled`, `meeting.updated`, `meeting.cancelled` | Participants |
 | `invitation.accepted` | La personne qui a invité |
+| `activity.added` | Porteurs des projets en cours concernés (tous, ou le seul projet d'une activité ponctuelle) |
 
 ---
 
@@ -311,10 +312,11 @@ Précisions de l'étape 7 (implémentation) :
 | POST | `/cohorts/{id}/close` | A | Clore : une issue par participation en cours (`COMPLETED`, `ON_HOLD`, `DROPPED`, ou `PROMOTE` avec `targetCohortId`) |
 | DELETE | `/cohorts/{id}` | A | Seulement sans historique, sinon 409 `HAS_HISTORY` |
 | POST | `/cohort-steps/{id}/activities` | A, C·c | Ajouter une activité de cohorte (`origin: COHORT`) ou ponctuelle (`origin: ENROLLMENT` + `enrollmentId`) |
-| PATCH | `/cohort-activities/{id}` | A, C·c | Origine PROGRAM : seulement `dueDateOverride` ; autres origines : tous les champs |
-| POST | `/cohort-activities/{id}/move` | A, C·c | Origines COHORT et ENROLLMENT seulement |
-| DELETE | `/cohort-activities/{id}` | A, C·c | Origines COHORT et ENROLLMENT, sans historique ; sinon 409 `HAS_HISTORY` |
-| POST | `/cohort-activities/{id}/restore` | A, C·c | Annuler |
+| PATCH | `/cohort-activities/{id}` | A, C·c | Échéance seulement (`dueDateOverride`, null : début + N jours), toutes origines |
+| PUT | `/cohort-activities/{id}` | A, C·c | État complet (titre, description, type, obligatoire, échéance, format, modèle, ressources) ; origine PROGRAM : 409 `FROM_PROGRAM` |
+| POST | `/cohort-activities/{id}/move` | A, C·c | Origines COHORT et ENROLLMENT seulement (sinon 409 `FROM_PROGRAM`) ; renvoie le contenu |
+| DELETE | `/cohort-activities/{id}` | A, C·c | Origines COHORT et ENROLLMENT, sans historique (livrable commencé, case cochée) ; sinon 409 `HAS_HISTORY` |
+| POST | `/cohort-activities/{id}/restore` | A, C·c | Annuler la suppression |
 
 ### 8.5 Projets et participations
 

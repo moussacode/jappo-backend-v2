@@ -6,6 +6,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
+import sn.jappo.cohort.app.CohortActivityEvent;
 import sn.jappo.cohort.app.People;
 import sn.jappo.cohort.domain.CohortRepositories.CohortRepository;
 import sn.jappo.deliverable.app.DeliverableEvent;
@@ -144,6 +145,18 @@ public class NotificationService {
             return payload(title, text, actor, e.projectName(), path, query,
                     Map.of("enrollmentId", e.enrollmentId().toString(), "activityId", e.activityId().toString()));
         });
+    }
+
+    @EventListener
+    public void on(CohortActivityEvent e) {
+        String actor = name(e.actorMemberId());
+        String title = actor + " a ajouté « " + e.activityTitle() + " » à votre parcours";
+        String text = e.projectName() == null ? null : "Pour " + e.projectName() + " seulement.";
+        Set<UUID> recipients = new HashSet<>(e.holderIds());
+        recipients.remove(e.actorMemberId());
+        notify(e.organizationId(), recipients, NotificationType.ACTIVITY_ADDED,
+                memberId -> payload(title, text, actor, e.projectName(), "parcours", Map.of(),
+                        Map.of("activityId", e.activityId().toString())));
     }
 
     @EventListener

@@ -34,6 +34,8 @@ public final class CohortRepositories {
     public interface CohortActivityRepository extends JpaRepository<CohortActivity, UUID> {
         List<CohortActivity> findAllByCohortIdAndDeletedAtIsNullOrderByPosition(UUID cohortId);
 
+        List<CohortActivity> findAllByCohortStepIdAndDeletedAtIsNullOrderByPosition(UUID cohortStepId);
+
         List<CohortActivity> findAllByCohortIdInAndDeletedAtIsNull(Collection<UUID> cohortIds);
 
         /** Nombre d'activités (hors supprimées) auxquelles chaque ressource est jointe. */

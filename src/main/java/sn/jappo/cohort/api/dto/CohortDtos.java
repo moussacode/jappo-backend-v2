@@ -5,6 +5,8 @@ import sn.jappo.resource.app.ResourceRef;
 import sn.jappo.cohort.domain.DeliverableStatus;
 
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
@@ -46,6 +48,25 @@ public final class CohortDtos {
     }
 
     public record DueDateRequest(LocalDate dueDateOverride) {
+    }
+
+    /**
+     * Activité ajoutée dans la cohorte. Échéance : `dueDateOverride` (date fixe) ou `dueOffsetDays`
+     * (début + N jours). `enrollmentId` : pour ce seul projet (ignoré à la modification).
+     */
+    public record CohortActivityRequest(@NotBlank @Size(max = 200) String title, @Size(max = 100_000) String description,
+                                        @NotNull Activity.Kind kind, Boolean required,
+                                        @Min(0) @Max(730) Integer dueOffsetDays, LocalDate dueDateOverride,
+                                        Activity.DeliverableFormat deliverableFormat, UUID documentTemplateId,
+                                        UUID enrollmentId, @Min(0) @Max(500) Integer position,
+                                        @Size(max = 50) List<UUID> resourceIds) {
+        public Activity.Content content() {
+            return new Activity.Content(title, description, kind, required == null || required, dueOffsetDays,
+                    deliverableFormat, documentTemplateId);
+        }
+    }
+
+    public record CohortMoveRequest(UUID stepId, @NotNull @Min(0) @Max(500) Integer position) {
     }
 
     public record OutcomeRequest(@NotNull UUID enrollmentId, @NotNull CohortService.CloseOutcome outcome, UUID targetCohortId,
@@ -104,11 +125,11 @@ public final class CohortDtos {
     public record CohortActivityResponse(UUID id, String title, String description, Activity.Kind kind, boolean required,
                                          Activity.DeliverableFormat deliverableFormat, UUID documentTemplateId,
                                          Integer dueOffsetDays, LocalDate dueDate, LocalDate dueDateOverride,
-                                         CohortActivity.Origin origin, List<ResourceRef> resources) {
+                                         CohortActivity.Origin origin, UUID enrollmentId, List<ResourceRef> resources) {
         public static CohortActivityResponse of(CohortActivity a, LocalDate start, Map<UUID, ResourceRef> refs) {
             return new CohortActivityResponse(a.getId(), a.getTitle(), a.getDescription(), a.getKind(), a.isRequired(),
                     a.getDeliverableFormat(), a.getDocumentTemplateId(), a.getDueOffsetDays(), a.dueDate(start),
-                    a.getDueDateOverride(), a.getOrigin(), ResourceRef.sorted(a.resourceIds(), refs));
+                    a.getDueDateOverride(), a.getOrigin(), a.getEnrollmentId(), ResourceRef.sorted(a.resourceIds(), refs));
         }
     }
 
@@ -143,7 +164,7 @@ public final class CohortDtos {
     public record ActivityProgress(UUID id, String title, String description, Activity.Kind kind, boolean required,
                                    Activity.DeliverableFormat deliverableFormat, LocalDate dueDate, Progress.ActivityState state,
                                    Instant completedAt, DeliverableStatus deliverableStatus, int versionCount,
-                                   List<ResourceRef> resources) {
+                                   List<ResourceRef> resources, CohortActivity.Origin origin) {
     }
 
     public record StepProgress(UUID id, String title, int required, int done, List<ActivityProgress> activities) {
@@ -169,7 +190,7 @@ public final class CohortDtos {
                     s.required(), s.done(), s.activities().stream().map(a -> new ActivityProgress(a.activity().getId(),
                     a.activity().getTitle(), a.activity().getDescription(), a.activity().getKind(), a.activity().isRequired(),
                     a.activity().getDeliverableFormat(), a.dueDate(), a.state(), a.completedAt(), a.deliverable(), a.versionCount(),
-                    ResourceRef.sorted(a.activity().resourceIds(), refs)))
+                    ResourceRef.sorted(a.activity().resourceIds(), refs), a.activity().getOrigin()))
                     .toList())).toList();
             Cohort c = j.cohort();
             return new JourneyItem(ProjectInfo.of(j.project()),

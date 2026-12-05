@@ -20,6 +20,8 @@ public enum NotificationType {
             Audience.PARTICIPANT, true, false),
     DELIVERABLE_COMMENT("deliverable.comment_created", "Nouveau message", "Un message dans le fil d'un livrable que vous suivez.",
             Audience.ALL, true, true),
+    ACTIVITY_ADDED("activity.added", "Nouvelle activité", "Votre coach ajoute une activité à votre parcours.",
+            Audience.PARTICIPANT, true, false),
     INVITATION_ACCEPTED("invitation.accepted", "Invitation acceptée", "Une personne que vous avez invitée vous rejoint.",
             Audience.ALL, false, false),
     MEETING_SCHEDULED("meeting.scheduled", "Séance planifiée", "On vous invite à une séance.",

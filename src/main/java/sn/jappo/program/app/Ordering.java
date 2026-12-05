@@ -19,7 +19,7 @@ public class Ordering {
     /** Au-delà de toute position réelle (SMALLINT : 32 767). */
     static final int PARKING = 10_000;
     /** Position provisoire d'un élément qui arrive dans une liste (création, déplacement). */
-    static final int INCOMING = 30_000;
+    public static final int INCOMING = 30_000;
 
     private final EntityManager entityManager;
 
