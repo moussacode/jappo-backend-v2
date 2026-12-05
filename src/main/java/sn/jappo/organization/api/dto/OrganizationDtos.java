@@ -53,8 +53,8 @@ public final class OrganizationDtos {
             @Size(max = 1000) String description,
             @Email @Size(max = 254) String email,
             @Size(max = 30) String phone,
-            @Size(max = 255) @Pattern(regexp = "^$|^https?://.*", message = "L'adresse doit commencer par http:// ou https://.") String website,
-            @Pattern(regexp = "^$|^[A-Za-z]{2}$", message = "Code pays sur deux lettres (ex. SN).") String countryCode,
+            @Size(max = 255) @Pattern(regexp = "^$|^https?://.*", message = "{validation.url}") String website,
+            @Pattern(regexp = "^$|^[A-Za-z]{2}$", message = "{validation.country}") String countryCode,
             @Size(max = 100) String city,
             @Size(max = 64) String timezone,
             @Min(Organization.STALLED_MIN) @Max(Organization.STALLED_MAX) Integer stalledThresholdDays,
@@ -63,7 +63,7 @@ public final class OrganizationDtos {
             @Size(max = 30) String type,
             /** 0 : effacer. */
             Integer foundedYear,
-            @Size(max = 255) @Pattern(regexp = "^$|^https?://.*", message = "L'adresse doit commencer par http:// ou https://.") String linkedinUrl,
+            @Size(max = 255) @Pattern(regexp = "^$|^https?://.*", message = "{validation.url}") String linkedinUrl,
             @Size(max = 255) String address,
             /** fr ou en. */
             @Size(max = 10) String defaultLocale) {

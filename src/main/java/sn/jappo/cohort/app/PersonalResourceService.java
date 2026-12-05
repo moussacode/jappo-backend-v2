@@ -135,7 +135,7 @@ public class PersonalResourceService {
     private UUID checkProject(CurrentMember current, UUID projectId) {
         if (projectId == null) return null;
         projects.findById(projectId).filter(p -> p.isHeldBy(current.memberId()))
-                .orElseThrow(() -> ApiException.invalid("projectId", "NOT_A_HOLDER", "Vous ne pouvez partager qu'avec un projet que vous portez."));
+                .orElseThrow(() -> ApiException.invalid("projectId", "NOT_A_HOLDER", "error.resource.shareOwn"));
         return projectId;
     }
 }

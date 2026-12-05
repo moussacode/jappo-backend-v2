@@ -24,7 +24,7 @@ public class CohortPolicy {
 
     public void checkIsAdmin(CurrentMember member) {
         if (!member.is(MemberRole.ADMIN)) {
-            throw ApiException.forbidden("Seul l'admin peut faire cette action sur une cohorte.");
+            throw ApiException.forbidden("error.cohort.adminOnly");
         }
     }
 }

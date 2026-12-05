@@ -34,7 +34,7 @@ public record PageResponse<T>(List<T> items, PageInfo page) {
         int number = page == null ? 0 : page;
         int pageSize = size == null ? DEFAULT_SIZE : size;
         if (number < 0 || pageSize < 1 || pageSize > MAX_SIZE) {
-            throw ApiException.invalid("size", "PAGE_RANGE", "La page doit être positive et la taille comprise entre 1 et " + MAX_SIZE + ".");
+            throw ApiException.invalid("size", "PAGE_RANGE", "error.page.range", "max", MAX_SIZE);
         }
         if (sort == null || sort.isEmpty()) return PageRequest.of(number, pageSize, defaultSort);
         List<Sort.Order> orders = new ArrayList<>();
@@ -51,7 +51,7 @@ public record PageResponse<T>(List<T> items, PageInfo page) {
                     continue;
                 }
                 if (property == null) throw new ApiException(org.springframework.http.HttpStatus.BAD_REQUEST, "MALFORMED_REQUEST",
-                        "Tri non disponible : " + token + ".");
+                        "error.sortUnavailable", "sort", token);
                 orders.add(Sort.Order.asc(property));
             }
         }

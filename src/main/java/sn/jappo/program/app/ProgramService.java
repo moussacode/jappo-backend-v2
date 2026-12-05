@@ -91,7 +91,7 @@ public class ProgramService {
     public ProgramDetail update(CurrentMember current, UUID id, int version, String title, String description, UUID nextProgramId) {
         Program program = live(id);
         if (program.getVersion() != version) {
-            throw ApiException.conflict("VERSION_CONFLICT", "Quelqu'un a modifié ce programme entre-temps. Rechargez la page.");
+            throw ApiException.conflict("VERSION_CONFLICT", "error.program.changed");
         }
         if (nextProgramId != null) checkNext(program, nextProgramId);
         program.update(title.strip(), blankToNull(description), nextProgramId);
@@ -107,7 +107,7 @@ public class ProgramService {
         for (UUID memberId : memberIds) {
             Member m = found.get(memberId);
             if (m == null || !m.isActive() || m.getRole() != MemberRole.FACILITATOR) {
-                throw ApiException.invalid("memberIds", "NOT_A_COACH", "Seuls les coachs de la structure peuvent être éditeurs.");
+                throw ApiException.invalid("memberIds", "NOT_A_COACH", "error.program.editorsCoaches");
             }
         }
         program.replaceEditors(memberIds, current.organizationId());
@@ -143,7 +143,7 @@ public class ProgramService {
     public void delete(UUID id) {
         Program program = live(id);
         if (cohorts.countCohorts(id) > 0) {
-            throw ApiException.conflict("HAS_HISTORY", "Ce programme a des cohortes : archivez-le plutôt que de le supprimer.");
+            throw ApiException.conflict("HAS_HISTORY", "error.program.hasCohorts");
         }
         program.delete(clock.instant());
     }
@@ -178,13 +178,13 @@ public class ProgramService {
         Map<UUID, Program> byId = programs.findAllByDeletedAtIsNull().stream()
                 .collect(Collectors.toMap(Program::getId, Function.identity()));
         if (!byId.containsKey(nextId)) {
-            throw ApiException.invalid("nextProgramId", "NOT_FOUND", "Ce programme n'existe pas.");
+            throw ApiException.invalid("nextProgramId", "NOT_FOUND", "error.program.notFound");
         }
         Set<UUID> seen = new HashSet<>(Set.of(program.getId()));
         for (UUID cursor = nextId; cursor != null; cursor = byId.containsKey(cursor) ? byId.get(cursor).getNextProgramId() : null) {
             if (!seen.add(cursor)) {
                 throw ApiException.invalid("nextProgramId", "CHAIN_LOOP",
-                        "Ce choix créerait une boucle : ce programme mène déjà à celui-ci.");
+                        "error.program.loop");
             }
         }
     }

@@ -40,7 +40,7 @@ public class MailConfig {
             } catch (MailException e) {
                 log.error("Échec d'envoi d'email ({})", subject, e);
                 throw new ApiException(org.springframework.http.HttpStatus.SERVICE_UNAVAILABLE, "MAIL_UNAVAILABLE",
-                        "L'email n'a pas pu être envoyé. Réessayez dans quelques instants.");
+                        "error.mail.unavailable");
             }
         };
     }

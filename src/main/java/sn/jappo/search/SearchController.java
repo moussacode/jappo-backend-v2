@@ -71,10 +71,10 @@ public class SearchController {
                                  @RequestParam(required = false) Integer limit) {
         int size = limit == null ? DEFAULT_LIMIT : limit;
         if (size < 1 || size > MAX_LIMIT) {
-            throw ApiException.invalid("limit", "LIMIT_RANGE", "Le nombre de résultats doit être compris entre 1 et " + MAX_LIMIT + ".");
+            throw ApiException.invalid("limit", "LIMIT_RANGE", "error.search.limit", "max", MAX_LIMIT);
         }
         if (q != null && q.length() > MAX_QUERY) {
-            throw ApiException.invalid("q", "QUERY_TOO_LONG", "La recherche ne doit pas dépasser " + MAX_QUERY + " caractères.");
+            throw ApiException.invalid("q", "QUERY_TOO_LONG", "error.search.tooLong", "max", MAX_QUERY);
         }
         SearchService.Result r = service.search(CurrentMember.require(), q, size);
         return new SearchResponse(

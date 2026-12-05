@@ -67,7 +67,7 @@ public class FileService {
 
     @Transactional
     public StoredFile upload(CurrentMember current, MultipartFile upload) {
-        if (upload == null || upload.isEmpty()) throw ApiException.invalid("file", "EMPTY", "Le fichier est vide.");
+        if (upload == null || upload.isEmpty()) throw ApiException.invalid("file", "EMPTY", "error.file.empty");
         if (upload.getSize() > MAX_BYTES) throw tooLarge();
         String name = cleanName(upload.getOriginalFilename());
         Path temporary = null;
@@ -78,12 +78,12 @@ public class FileService {
             try (InputStream in = upload.getInputStream(); OutputStream out = new DigestOutputStream(Files.newOutputStream(temporary), sha)) {
                 size = in.transferTo(out);
             }
-            if (size == 0) throw ApiException.invalid("file", "EMPTY", "Le fichier est vide.");
+            if (size == 0) throw ApiException.invalid("file", "EMPTY", "error.file.empty");
             if (size > MAX_BYTES) throw tooLarge();
             String type = detect(temporary, name);
             if (!ALLOWED.containsKey(type)) {
                 throw new ApiException(HttpStatus.UNSUPPORTED_MEDIA_TYPE, "UNSUPPORTED_FILE_TYPE",
-                        "Ce type de fichier n'est pas accepté. Formats possibles : PDF, images, Word, Excel, PowerPoint, OpenDocument, CSV, ZIP.");
+                        "error.file.type");
             }
             String key = current.organizationId() + "/" + UUID.randomUUID();
             storage.store(temporary, key);
@@ -110,9 +110,9 @@ public class FileService {
      */
     @Transactional(readOnly = true)
     public StoredFile claim(CurrentMember current, UUID fileId) {
-        StoredFile file = files.findById(fileId).orElseThrow(() -> ApiException.invalid("fileId", "NOT_FOUND", "Ce fichier est introuvable."));
+        StoredFile file = files.findById(fileId).orElseThrow(() -> ApiException.invalid("fileId", "NOT_FOUND", "error.file.notFound"));
         if (!current.userId().equals(file.getCreatedBy())) {
-            throw ApiException.invalid("fileId", "NOT_FOUND", "Ce fichier est introuvable.");
+            throw ApiException.invalid("fileId", "NOT_FOUND", "error.file.notFound");
         }
         return file;
     }
@@ -138,7 +138,7 @@ public class FileService {
     }
 
     private static ApiException tooLarge() {
-        return new ApiException(HttpStatus.CONTENT_TOO_LARGE, "FILE_TOO_LARGE", "Le fichier dépasse 25 Mo.");
+        return new ApiException(HttpStatus.CONTENT_TOO_LARGE, "FILE_TOO_LARGE", "error.fileTooLarge");
     }
 
     /** Nom d'origine sans chemin ni caractère de contrôle, 255 caractères au plus. */

@@ -340,12 +340,12 @@ public class TrackingService {
         Project project = projects.findById(enrollment.getProjectId()).orElseThrow(ApiException::notFound);
         boolean holder = project.isHeldBy(current.memberId());
         if (!holder && !policy.canSee(current, cohort)) throw ApiException.notFound();
-        if (!enrollment.isActive()) throw ApiException.conflict("INVALID_TRANSITION", "Cette participation est terminée.");
+        if (!enrollment.isActive()) throw ApiException.conflict("INVALID_TRANSITION", "error.tracking.ended");
         CohortActivity activity = cohortActivities.findById(cohortActivityId)
                 .filter(a -> a.isLive() && a.getCohortId().equals(cohort.getId()) && a.appliesTo(enrollmentId))
                 .orElseThrow(ApiException::notFound);
         if (activity.getDeliverableFormat() != null) {
-            throw ApiException.conflict("INVALID_TRANSITION", "Cette activité se termine quand son livrable est validé.");
+            throw ApiException.conflict("INVALID_TRANSITION", "error.tracking.byDeliverable");
         }
         if (done) enrollment.complete(activity.getId(), current.memberId(), clock.instant(), current.organizationId());
         else enrollment.uncomplete(activity.getId());

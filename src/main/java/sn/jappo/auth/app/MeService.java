@@ -47,7 +47,7 @@ public class MeService {
         }
         if (locale != null) {
             String language = Languages.normalize(locale);
-            if (language == null) throw ApiException.invalid("locale", "UNSUPPORTED", "Langue non prise en charge.");
+            if (language == null) throw ApiException.invalid("locale", "UNSUPPORTED", "error.language");
             user.setLocale(language);
         }
         return user;
@@ -58,7 +58,7 @@ public class MeService {
     public UserAccount changePassword(UUID userId, String currentPassword, String newPassword) {
         UserAccount user = users.findById(userId).orElseThrow(ApiException::notFound);
         if (user.getPasswordHash() == null || !encoder.matches(currentPassword, user.getPasswordHash())) {
-            throw ApiException.invalid("currentPassword", "WRONG_PASSWORD", "Le mot de passe actuel est incorrect.");
+            throw ApiException.invalid("currentPassword", "WRONG_PASSWORD", "error.auth.wrongPassword");
         }
         passwordPolicy.check(newPassword, user.getEmail());
         user.setPasswordHash(encoder.encode(newPassword));

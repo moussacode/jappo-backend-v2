@@ -56,26 +56,26 @@ public class Deliverable extends TenantEntity {
     public void submitted() {
         if (!canBeSubmitted()) {
             throw invalid(status == DeliverableStatus.SUBMITTED
-                    ? "Ce livrable attend déjà le retour du coach." : "Ce livrable est validé : il ne se rend plus.");
+                    ? "error.deliverable.awaitingFeedback" : "error.deliverable.alreadyApproved");
         }
         status = DeliverableStatus.SUBMITTED;
     }
 
     /** Demander une correction : Rendu → À corriger. */
     public void changesRequested() {
-        require(Set.of(DeliverableStatus.SUBMITTED), "Seul un livrable rendu peut recevoir une demande de correction.");
+        require(Set.of(DeliverableStatus.SUBMITTED), "error.deliverable.requestOnlySubmitted");
         status = DeliverableStatus.CHANGES_REQUESTED;
     }
 
     /** Valider : Rendu → Validé. */
     public void approved() {
-        require(Set.of(DeliverableStatus.SUBMITTED), "Seul un livrable rendu peut être validé.");
+        require(Set.of(DeliverableStatus.SUBMITTED), "error.deliverable.approveOnlySubmitted");
         status = DeliverableStatus.APPROVED;
     }
 
     /** Rouvrir : Validé → À corriger. */
     public void reopened() {
-        require(Set.of(DeliverableStatus.APPROVED), "Seul un livrable validé peut être rouvert.");
+        require(Set.of(DeliverableStatus.APPROVED), "error.deliverable.reopenOnlyApproved");
         status = DeliverableStatus.CHANGES_REQUESTED;
     }
 

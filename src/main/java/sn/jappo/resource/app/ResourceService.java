@@ -81,7 +81,7 @@ public class ResourceService {
     /** Nouvelle ressource (non enregistrée) : un fichier téléversé par la personne, ou un lien. */
     private Resource build(CurrentMember current, String title, String description, UUID fileId, String url) {
         if ((fileId == null) == (url == null || url.isBlank())) {
-            throw ApiException.invalid("url", "FILE_OR_LINK", "Choisissez un fichier ou indiquez un lien.");
+            throw ApiException.invalid("url", "FILE_OR_LINK", "error.resource.fileOrLink");
         }
         Resource resource;
         if (fileId != null) {
@@ -97,7 +97,7 @@ public class ResourceService {
     @Transactional
     public View update(UUID id, String title, String description, String url) {
         Resource resource = live(id);
-        if (title == null || title.isBlank()) throw ApiException.invalid("title", "REQUIRED", "Donnez un titre à la ressource.");
+        if (title == null || title.isBlank()) throw ApiException.invalid("title", "REQUIRED", "error.resource.title");
         resource.describe(title.strip(), blankToNull(description));
         if (url != null && resource.getKind() == Resource.Kind.LINK) resource.moveTo(checkUrl(url));
         resources.flush();
@@ -118,7 +118,7 @@ public class ResourceService {
     public void delete(UUID id) {
         Resource resource = live(id);
         if (usages.stream().anyMatch(u -> u.everAttached(id))) {
-            throw ApiException.conflict("HAS_HISTORY", "Cette ressource est jointe à des activités : archivez-la plutôt.");
+            throw ApiException.conflict("HAS_HISTORY", "error.resource.inUse");
         }
         resources.delete(resource);
     }
@@ -156,9 +156,9 @@ public class ResourceService {
         Map<UUID, Resource> found = resources.findAllById(ids).stream().collect(Collectors.toMap(Resource::getId, Function.identity()));
         for (UUID id : ids) {
             Resource r = found.get(id);
-            if (r == null || r.isPersonal()) throw ApiException.invalid("resourceIds", "UNKNOWN_RESOURCE", "Une des ressources est introuvable.");
+            if (r == null || r.isPersonal()) throw ApiException.invalid("resourceIds", "UNKNOWN_RESOURCE", "error.resource.notFound");
             if (r.isArchived() && !alreadyAttached.contains(id)) {
-                throw ApiException.invalid("resourceIds", "RESOURCE_ARCHIVED", "« " + r.getTitle() + " » est archivée : désarchivez-la pour la joindre.");
+                throw ApiException.invalid("resourceIds", "RESOURCE_ARCHIVED", "error.resource.archived", "title", r.getTitle());
             }
         }
     }
@@ -199,7 +199,7 @@ public class ResourceService {
     @Transactional
     public void updatePersonal(CurrentMember current, UUID id, String title, String description, String url, UUID sharedWithProjectId) {
         Resource resource = owned(current, id);
-        if (title == null || title.isBlank()) throw ApiException.invalid("title", "REQUIRED", "Donnez un titre à la ressource.");
+        if (title == null || title.isBlank()) throw ApiException.invalid("title", "REQUIRED", "error.resource.title");
         resource.describe(title.strip(), blankToNull(description));
         if (url != null && resource.getKind() == Resource.Kind.LINK) resource.moveTo(checkUrl(url));
         resource.shareWith(sharedWithProjectId);
@@ -245,13 +245,13 @@ public class ResourceService {
             }
             return uri.toString();
         } catch (URISyntaxException e) {
-            throw ApiException.invalid("url", "INVALID_URL", "Ce lien n'est pas une adresse web valide.");
+            throw ApiException.invalid("url", "INVALID_URL", "error.resource.link");
         }
     }
 
     private static String titleOr(String title, String fallback) {
         String t = title == null || title.isBlank() ? fallback : title.strip();
-        if (t == null || t.isBlank()) throw ApiException.invalid("title", "REQUIRED", "Donnez un titre à la ressource.");
+        if (t == null || t.isBlank()) throw ApiException.invalid("title", "REQUIRED", "error.resource.title");
         return t.length() > 200 ? t.substring(0, 200).strip() : t;
     }
 

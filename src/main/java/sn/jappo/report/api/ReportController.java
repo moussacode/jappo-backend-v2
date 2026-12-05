@@ -40,6 +40,8 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.UUID;
+import sn.jappo.shared.i18n.Messages;
+import sn.jappo.shared.i18n.Languages;
 
 /** Rapports et exports pour les bailleurs (docs/api.md, § 8.14). */
 @RestController
@@ -114,16 +116,17 @@ public class ReportController {
     /** Le rapport est calculé dans la requête ; la rédaction se fait ensuite, sans base de données. */
     private SseEmitter narrate(Report report) {
         SseEmitter emitter = new SseEmitter(Duration.ofMinutes(3).toMillis());
+        String language = Languages.current(); // la rédaction se fait hors de la requête
         STREAMS.execute(() -> {
             try {
-                narratives.write(report, delta -> send(emitter, "delta", Map.of("text", delta)));
+                narratives.write(report, language, delta -> send(emitter, "delta", Map.of("text", delta)));
                 send(emitter, "done", Map.of());
             } catch (LlmClient.Unavailable e) {
-                sendQuietly(emitter, "error", Map.of("message", e.getMessage()));
+                sendQuietly(emitter, "error", Map.of("message", e.message(language)));
             } catch (UncheckedIOException e) {
                 // La personne est partie
             } catch (RuntimeException e) {
-                sendQuietly(emitter, "error", Map.of("message", "La synthèse n'a pas pu être rédigée. Réessayez dans un instant."));
+                sendQuietly(emitter, "error", Map.of("message", Messages.in(language, "error.report.narrative")));
             }
             emitter.complete();
         });
@@ -194,7 +197,7 @@ public class ReportController {
                 type = new MediaType("text", "csv", StandardCharsets.UTF_8);
                 extension = "csv";
             }
-            default -> throw ApiException.invalid("format", "FORMAT", "Format attendu : xlsx ou csv.");
+            default -> throw ApiException.invalid("format", "FORMAT", "error.report.format");
         }
         return ResponseEntity.ok()
                 .contentType(type)

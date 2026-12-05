@@ -23,6 +23,6 @@ public final class CurrentUser {
     }
 
     public static AuthUser require() {
-        return optional().orElseThrow(() -> ApiException.unauthenticated("Connexion requise."));
+        return optional().orElseThrow(() -> ApiException.unauthenticated("error.signInRequired"));
     }
 }

@@ -179,7 +179,7 @@ public class ContentService {
         Program program = editable(current, source.getProgramId());
         Step target = targetStepId == null ? source : liveStep(targetStepId);
         if (!target.getProgramId().equals(program.getId())) {
-            throw ApiException.invalid("stepId", "OTHER_PROGRAM", "L'étape de destination appartient à un autre programme.");
+            throw ApiException.invalid("stepId", "OTHER_PROGRAM", "error.program.otherProgram");
         }
         if (!target.equals(source)) {
             ordering.park(activity);
@@ -222,7 +222,7 @@ public class ContentService {
         Activity activity = activities.findById(activityId).filter(Activity::isDeleted).orElseThrow(ApiException::notFound);
         Step step = steps.findById(activity.getStepId()).orElseThrow(ApiException::notFound);
         if (step.isDeleted()) {
-            throw ApiException.conflict("INVALID_TRANSITION", "Son étape a été supprimée : restaurez d'abord l'étape.");
+            throw ApiException.conflict("INVALID_TRANSITION", "error.program.stepDeleted");
         }
         editable(current, step.getProgramId());
         int wanted = activity.getPosition();
@@ -274,7 +274,7 @@ public class ContentService {
     private void checkContent(Activity.Content content) {
         if (content.deliverableFormat() == Activity.DeliverableFormat.DOCUMENT) {
             if (content.documentTemplateId() == null || templates.find(content.documentTemplateId()).isEmpty()) {
-                throw ApiException.invalid("documentTemplateId", "TEMPLATE_REQUIRED", "Choisissez le modèle de document à remplir.");
+                throw ApiException.invalid("documentTemplateId", "TEMPLATE_REQUIRED", "error.program.template");
             }
         }
     }

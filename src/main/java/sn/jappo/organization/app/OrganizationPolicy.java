@@ -25,14 +25,14 @@ public class OrganizationPolicy {
         if (member.is(MemberRole.ADMIN)) return;
         if (member.is(MemberRole.FACILITATOR) && role == MemberRole.PARTICIPANT && cohortId != null) return;
         throw ApiException.forbidden(role == MemberRole.PARTICIPANT
-                ? "Un coach invite des entrepreneurs depuis l'une de ses cohortes."
-                : "Un coach ne peut inviter que des entrepreneurs.");
+                ? "error.invitation.coachFromCohort"
+                : "error.invitation.coachOnlyParticipants");
     }
 
     /** Renvoyer ou annuler : l'admin, ou la personne qui a invité. */
     public void checkCanManage(CurrentMember member, Invitation invitation) {
         if (member.is(MemberRole.ADMIN) || invitation.getInvitedByMemberId().equals(member.memberId())) return;
-        throw ApiException.forbidden("Seuls l'admin et la personne qui a invité peuvent modifier cette invitation.");
+        throw ApiException.forbidden("error.invitation.notYours");
     }
 
     /**

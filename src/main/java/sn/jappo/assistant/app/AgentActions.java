@@ -27,7 +27,6 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
-import java.time.format.DateTimeFormatter;
 import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -38,6 +37,9 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.util.regex.Pattern;
+import sn.jappo.shared.i18n.Messages;
+import sn.jappo.shared.i18n.Moment;
+import sn.jappo.shared.i18n.Languages;
 
 /**
  * Les actions que l'agent peut proposer (outils du modèle). Chacune : sa description pour le modèle,
@@ -75,8 +77,6 @@ public class AgentActions {
     }
 
     private static final JsonMapper JSON = JsonMapper.builder().build();
-    private static final DateTimeFormatter WHEN = DateTimeFormatter.ofPattern("EEEE d MMMM 'à' HH'h'mm", Locale.FRENCH);
-    private static final DateTimeFormatter DAY = DateTimeFormatter.ofPattern("d MMMM yyyy", Locale.FRENCH);
     private static final Pattern EMAIL = Pattern.compile("^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$");
     /** Un identifiant technique (UUID), seul ou entre parenthèses avec son libellé : « (activité 01a2…) ». */
     private static final Pattern TECHNICAL_ID = Pattern.compile(
@@ -160,11 +160,11 @@ public class AgentActions {
         public Preview preview(CurrentMember current, JsonNode a) {
             Planned m = planned(current, a);
             List<String> lines = new ArrayList<>();
-            lines.add(capitalize(WHEN.format(m.start().atZone(zone()))) + " · " + duration(m.minutes()));
-            lines.add(m.mode() == Meeting.Mode.ONLINE ? "En visio (salle créée automatiquement)" : "En présentiel · " + m.location());
-            lines.add("Invités : " + m.audienceLabel());
-            if (m.agenda() != null) lines.add("Ordre du jour : " + m.agenda());
-            return new Preview("Planifier « " + m.title() + " »", lines);
+            lines.add(when(m.start()) + " · " + duration(m.minutes()));
+            lines.add(m.mode() == Meeting.Mode.ONLINE ? Messages.t("ai.action.online") : Messages.t("ai.action.inPerson", "location", m.location()));
+            lines.add(Messages.t("ai.action.invited", "who", m.audienceLabel()));
+            if (m.agenda() != null) lines.add(Messages.t("ai.action.agenda", "agenda", m.agenda()));
+            return new Preview(Messages.t("ai.action.plan.title", "title", m.title()), lines);
         }
 
         public Result execute(CurrentMember current, JsonNode a) {
@@ -172,7 +172,7 @@ public class AgentActions {
             MeetingService.View view = meetings.create(current,
                     new MeetingService.Plan(m.title(), m.agenda(), m.start(), m.minutes(), m.mode(), m.location(), m.audience()),
                     Meeting.Kind.SCHEDULED, new MeetingService.Link(m.cohortId(), m.enrollmentId(), null), m.members(), List.of());
-            return new Result("Séance « " + m.title() + " » planifiée ; les invités sont prévenus.", "seance:" + view.meeting().getId());
+            return new Result(Messages.t("ai.action.plan.done", "title", m.title()), "seance:" + view.meeting().getId());
         }
     }
 
@@ -183,12 +183,12 @@ public class AgentActions {
     private Planned planned(CurrentMember current, JsonNode a) {
         String title = text(a, "titre", true, 200);
         Instant start = dateTime(a, "debut");
-        if (start.isBefore(clock.instant().minusSeconds(3600))) throw new Invalid("La date de début est passée : proposez une date à venir.");
+        if (start.isBefore(clock.instant().minusSeconds(3600))) throw new Invalid(Messages.t("ai.action.startPast"));
         int minutes = a.path("duree_minutes").isNumber() ? a.path("duree_minutes").asInt() : 60;
-        if (minutes < 15 || minutes > 480) throw new Invalid("La durée doit être entre 15 et 480 minutes.");
+        if (minutes < 15 || minutes > 480) throw new Invalid(Messages.t("ai.action.duration"));
         Meeting.Mode mode = "EN_PRESENTIEL".equals(a.path("mode").asString("")) ? Meeting.Mode.IN_PERSON : Meeting.Mode.ONLINE;
         String location = text(a, "lieu", false, 255);
-        if (mode == Meeting.Mode.IN_PERSON && location == null) throw new Invalid("En présentiel, indiquez le lieu.");
+        if (mode == Meeting.Mode.IN_PERSON && location == null) throw new Invalid(Messages.t("ai.action.location"));
         UUID enrollmentId = uuid(a, "participation_id");
         UUID cohortId = uuid(a, "cohorte_id");
         String invites = a.path("invites").asString(enrollmentId != null ? "PROJET" : cohortId != null ? "COHORTE" : "MEMBRES");
@@ -200,14 +200,14 @@ public class AgentActions {
             TrackingService.Journey j = tracking.enrollment(current, enrollmentId);
             cohortId = j.cohort().getId();
             audience = "MEMBRES".equals(invites) ? Meeting.Audience.INVITED : Meeting.Audience.PROJECT;
-            label = audience == Meeting.Audience.PROJECT ? "l'équipe du projet " + j.project().getName() + " et ses coachs" : names(members);
+            label = audience == Meeting.Audience.PROJECT ? Messages.t("ai.action.audience.project", "project", j.project().getName()) : names(members);
         } else if (cohortId != null) {
             Cohort cohort = cohorts.get(current, cohortId);
             audience = "MEMBRES".equals(invites) ? Meeting.Audience.INVITED : Meeting.Audience.COHORT;
-            label = audience == Meeting.Audience.COHORT ? "toute la cohorte " + cohort.getName() : names(members);
+            label = audience == Meeting.Audience.COHORT ? Messages.t("ai.action.audience.cohort", "cohort", cohort.getName()) : names(members);
         } else {
             audience = Meeting.Audience.INVITED;
-            label = members.isEmpty() ? "personne pour l'instant (vous pourrez ajouter des invités)" : names(members);
+            label = members.isEmpty() ? Messages.t("ai.action.audience.noneYet") : names(members);
         }
         return new Planned(title, start, minutes, mode, location, cohortId, enrollmentId, audience, members,
                 text(a, "ordre_du_jour", false, 5000), label);
@@ -229,13 +229,13 @@ public class AgentActions {
 
         public Preview preview(CurrentMember current, JsonNode a) {
             Meeting m = meetings.get(current, required(a, "seance_id")).meeting();
-            if (!meetings.get(current, m.getId()).canManage()) throw new Invalid("Seul l'animateur ou l'admin peut déplacer cette séance.");
+            if (!meetings.get(current, m.getId()).canManage()) throw new Invalid(Messages.t("ai.action.move.rights"));
             Instant start = dateTime(a, "debut");
             int minutes = a.path("duree_minutes").isNumber() ? a.path("duree_minutes").asInt() : m.getDurationMinutes();
-            return new Preview("Déplacer « " + m.getTitle() + " »", List.of(
-                    "Avant : " + WHEN.format(m.getStartsAt().atZone(zone())),
-                    "Après : " + WHEN.format(start.atZone(zone())) + " · " + duration(minutes),
-                    "Les invités sont prévenus"));
+            return new Preview(Messages.t("ai.action.move.title", "title", m.getTitle()), List.of(
+                    Messages.t("ai.action.move.before", "when", when(m.getStartsAt())),
+                    Messages.t("ai.action.move.after", "when", when(start)) + " · " + duration(minutes),
+                    Messages.t("ai.action.guestsNotified")));
         }
 
         public Result execute(CurrentMember current, JsonNode a) {
@@ -243,7 +243,7 @@ public class AgentActions {
             int minutes = a.path("duree_minutes").isNumber() ? a.path("duree_minutes").asInt() : m.getDurationMinutes();
             meetings.update(current, m.getId(), new MeetingService.Plan(m.getTitle(), m.getDescription(), dateTime(a, "debut"), minutes,
                     m.getMode(), m.getLocation(), m.getAudience()));
-            return new Result("Séance « " + m.getTitle() + " » déplacée ; les invités sont prévenus.", "seance:" + m.getId());
+            return new Result(Messages.t("ai.action.move.done", "title", m.getTitle()), "seance:" + m.getId());
         }
     }
 
@@ -261,14 +261,14 @@ public class AgentActions {
 
         public Preview preview(CurrentMember current, JsonNode a) {
             MeetingService.View v = meetings.get(current, required(a, "seance_id"));
-            if (!v.canManage()) throw new Invalid("Seul l'animateur ou l'admin peut annuler cette séance.");
-            return new Preview("Annuler « " + v.meeting().getTitle() + " »",
-                    List.of(capitalize(WHEN.format(v.meeting().getStartsAt().atZone(zone()))), "Les invités sont prévenus"));
+            if (!v.canManage()) throw new Invalid(Messages.t("ai.action.cancel.rights"));
+            return new Preview(Messages.t("ai.action.cancel.title", "title", v.meeting().getTitle()),
+                    List.of(when(v.meeting().getStartsAt()), Messages.t("ai.action.guestsNotified")));
         }
 
         public Result execute(CurrentMember current, JsonNode a) {
             MeetingService.View v = meetings.cancel(current, required(a, "seance_id"));
-            return new Result("Séance « " + v.meeting().getTitle() + " » annulée ; les invités sont prévenus.", "seance:" + v.meeting().getId());
+            return new Result(Messages.t("ai.action.cancel.done", "title", v.meeting().getTitle()), "seance:" + v.meeting().getId());
         }
     }
 
@@ -291,13 +291,13 @@ public class AgentActions {
 
         public Preview preview(CurrentMember current, JsonNode a) {
             Target t = target(current, a);
-            return new Preview("Écrire " + t.label(), List.of("« " + text(a, "texte", true, 4000) + " »"));
+            return new Preview(Messages.t("ai.action.message.title", "target", t.label()), List.of(Messages.t("ai.action.quote", "text", text(a, "texte", true, 4000))));
         }
 
         public Result execute(CurrentMember current, JsonNode a) {
             Target t = target(current, a);
             chat.post(current, t.channelId(), text(a, "texte", true, 4000), null, null);
-            return new Result("Message envoyé " + t.label() + ".", "canal:" + t.channelId());
+            return new Result(Messages.t("ai.action.message.done", "target", t.label()), "canal:" + t.channelId());
         }
     }
 
@@ -309,24 +309,24 @@ public class AgentActions {
         switch (kind) {
             case "PERSONNE" -> {
                 UUID memberId = required(a, "membre_id");
-                if (memberId.equals(current.memberId())) throw new Invalid("On ne s'écrit pas à soi-même.");
+                if (memberId.equals(current.memberId())) throw new Invalid(Messages.t("ai.action.message.self"));
                 ChatService.ChannelView direct = chat.direct(current, memberId);
-                return new Target(direct.channel().getId(), "à " + name(memberId) + " (message privé)");
+                return new Target(direct.channel().getId(), Messages.t("ai.action.message.toPerson", "name", name(memberId)));
             }
             case "PROJET" -> {
                 TrackingService.Journey j = tracking.enrollment(current, required(a, "participation_id"));
                 return chat.list(current).stream()
                         .filter(c -> c.channel().getKind() == Channel.Kind.PROJECT && j.project().getId().equals(c.channel().getProjectId()))
-                        .findFirst().map(c -> new Target(c.channel().getId(), "dans le canal du projet " + j.project().getName()))
-                        .orElseThrow(() -> new Invalid("Pas de canal pour ce projet."));
+                        .findFirst().map(c -> new Target(c.channel().getId(), Messages.t("ai.action.message.toProject", "project", j.project().getName())))
+                        .orElseThrow(() -> new Invalid(Messages.t("ai.action.message.noProjectChannel")));
             }
             case "COHORTE" -> {
                 Cohort cohort = staff(current) ? cohorts.get(current, required(a, "cohorte_id")) : null;
                 UUID cohortId = cohort != null ? cohort.getId() : required(a, "cohorte_id");
                 return chat.list(current).stream()
                         .filter(c -> c.channel().getKind() == Channel.Kind.COHORT && cohortId.equals(c.channel().getCohortId()))
-                        .findFirst().map(c -> new Target(c.channel().getId(), "dans le canal " + c.title()))
-                        .orElseThrow(() -> new Invalid("Pas de canal pour cette cohorte, ou vous n'y avez pas accès."));
+                        .findFirst().map(c -> new Target(c.channel().getId(), Messages.t("ai.action.message.toChannel", "channel", c.title())))
+                        .orElseThrow(() -> new Invalid(Messages.t("ai.action.message.noCohortChannel")));
             }
             default -> throw new Invalid("destinataire : PROJET, COHORTE ou PERSONNE.");
         }
@@ -352,17 +352,17 @@ public class AgentActions {
         public Preview preview(CurrentMember current, JsonNode a) {
             DeliverableService.View d = deliverables.get(current, required(a, "participation_id"), required(a, "activite_id"));
             if (!d.rights().canReview()) {
-                throw new Invalid(d.status() == DeliverableStatus.SUBMITTED ? "Vous ne relisez pas ce livrable."
-                        : "Ce livrable n'est pas en attente de relecture (statut : " + d.status() + ").");
+                throw new Invalid(d.status() == DeliverableStatus.SUBMITTED ? Messages.t("ai.action.review.notReviewer")
+                        : Messages.t("ai.action.review.notPending"));
             }
             boolean approve = "VALIDER".equals(a.path("decision").asString(""));
             String message = text(a, "message", !approve, 5000);
             List<String> lines = new ArrayList<>();
             lines.add(d.context().project().getName() + " · " + d.context().activity().getTitle());
-            if (message != null) lines.add("« " + message + " »");
+            if (message != null) lines.add(Messages.t("ai.action.quote", "text", message));
             LocalDate due = date(a, "nouvelle_echeance");
-            if (due != null && !approve) lines.add("Nouvelle échéance : " + DAY.format(due));
-            return new Preview(approve ? "Valider le livrable" : "Demander une correction", lines);
+            if (due != null && !approve) lines.add(Messages.t("ai.action.review.newDue", "date", Moment.of(due, "long")));
+            return new Preview(Messages.t(approve ? "ai.action.review.approve" : "ai.action.review.requestChanges"), lines);
         }
 
         public Result execute(CurrentMember current, JsonNode a) {
@@ -371,7 +371,7 @@ public class AgentActions {
             boolean approve = "VALIDER".equals(a.path("decision").asString(""));
             if (approve) deliverables.approve(current, enrollmentId, activityId, text(a, "message", false, 5000));
             else deliverables.requestChanges(current, enrollmentId, activityId, text(a, "message", true, 5000), date(a, "nouvelle_echeance"));
-            return new Result(approve ? "Livrable validé ; l'équipe du projet est prévenue." : "Correction demandée ; l'équipe du projet est prévenue.",
+            return new Result(Messages.t(approve ? "ai.action.review.approved" : "ai.action.review.changesRequested"),
                     "livrable:" + enrollmentId + ":" + activityId);
         }
     }
@@ -394,15 +394,17 @@ public class AgentActions {
         public Preview preview(CurrentMember current, JsonNode a) {
             Cohort cohort = cohorts.get(current, required(a, "cohorte_id"));
             String email = email(a);
-            return new Preview("Inviter " + email, List.of("Cohorte : " + cohort.getName(), "Projet : " + text(a, "nom_du_projet", true, 200),
-                    "Un email d'invitation lui est envoyé"));
+            return new Preview(Messages.t("ai.action.invite.title", "email", email), List.of(
+                    Messages.t("ai.action.invite.cohort", "cohort", cohort.getName()),
+                    Messages.t("ai.action.invite.project", "project", text(a, "nom_du_projet", true, 200)),
+                    Messages.t("ai.action.invite.emailSent")));
         }
 
         public Result execute(CurrentMember current, JsonNode a) {
             InvitationService.CreationResult r = invitations.create(current, List.of(new InvitationService.NewInvitation(email(a),
                     MemberRole.PARTICIPANT, text(a, "nom_du_projet", true, 200), required(a, "cohorte_id")))).getFirst();
-            if (r.errorCode() != null) throw ApiException.conflict(r.errorCode(), r.errorMessage());
-            return new Result("Invitation envoyée à " + r.email() + ".", null);
+            if (r.errorCode() != null) throw new Invalid(r.errorMessage()); // déjà rédigé dans la langue de la personne
+            return new Result(Messages.t("ai.action.invite.done", "email", r.email()), null);
         }
     }
 
@@ -422,15 +424,15 @@ public class AgentActions {
         public Preview preview(CurrentMember current, JsonNode a) {
             CohortActivity activity = activity(current, a);
             if (activity.getDeliverableFormat() != null) {
-                throw new Invalid("Cette activité a un livrable : elle se termine quand le livrable est validé, pas en la cochant.");
+                throw new Invalid(Messages.t("ai.action.done.hasDeliverable"));
             }
-            return new Preview("Marquer « " + activity.getTitle() + " » comme faite", List.of("Votre coach le verra dans le suivi"));
+            return new Preview(Messages.t("ai.action.done.title", "activity", activity.getTitle()), List.of(Messages.t("ai.action.done.coachSees")));
         }
 
         public Result execute(CurrentMember current, JsonNode a) {
             CohortActivity activity = activity(current, a);
             tracking.setCompleted(current, required(a, "participation_id"), activity.getId(), true);
-            return new Result("« " + activity.getTitle() + " » est marquée comme faite.", null);
+            return new Result(Messages.t("ai.action.done.done", "activity", activity.getTitle()), null);
         }
     }
 
@@ -439,7 +441,7 @@ public class AgentActions {
         return tracking.enrollment(current, required(a, "participation_id")).view().progress().steps().stream()
                 .flatMap(s -> s.activities().stream()).map(Progress.ActivityStatus::activity)
                 .filter(x -> x.getId().equals(activityId)).findFirst()
-                .orElseThrow(() -> new Invalid("Cette activité ne fait pas partie de ce parcours."));
+                .orElseThrow(() -> new Invalid(Messages.t("ai.action.done.notInJourney")));
     }
 
     // ================================================================== outils
@@ -455,7 +457,7 @@ public class AgentActions {
     }
 
     private String names(Set<UUID> ids) {
-        if (ids.isEmpty()) return "personne pour l'instant";
+        if (ids.isEmpty()) return Messages.t("ai.action.audience.nobody");
         return String.join(", ", ids.stream().map(this::name).toList());
     }
 
@@ -518,6 +520,11 @@ public class AgentActions {
     private static String duration(int minutes) {
         int h = minutes / 60, m = minutes % 60;
         return h == 0 ? m + " min" : m == 0 ? h + " h" : h + " h " + String.format("%02d", m);
+    }
+
+    /** « Lundi 30 novembre à 10:00 », dans la langue de la personne (fuseau de la structure). */
+    private String when(Instant at) {
+        return capitalize(Moment.of(at, zone(), "dayTime").in(Languages.current()));
     }
 
     private static String capitalize(String s) {

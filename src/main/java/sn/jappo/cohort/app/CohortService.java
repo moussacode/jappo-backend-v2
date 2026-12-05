@@ -38,6 +38,7 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.function.Function;
 import java.util.stream.Collectors;
+import sn.jappo.shared.i18n.Messages;
 
 /**
  * Cohortes : lancement (copie du contenu du programme, docs/produit.md § 6.3), modification,
@@ -118,7 +119,7 @@ public class CohortService implements CohortEnrollmentPort, CohortUsage {
                          Set<UUID> facilitatorIds) {
         Program program = programs.findById(programId).filter(p -> !p.isDeleted()).orElseThrow(ApiException::notFound);
         if (program.isArchived()) {
-            throw ApiException.conflict("INVALID_TRANSITION", "Ce programme est archivé : désarchivez-le pour lancer une cohorte.");
+            throw ApiException.conflict("INVALID_TRANSITION", "error.cohort.programArchived");
         }
         checkDates(start, plannedEnd);
         checkFacilitators(facilitatorIds);
@@ -152,9 +153,9 @@ public class CohortService implements CohortEnrollmentPort, CohortUsage {
     public Cohort update(CurrentMember current, UUID id, int version, String name, LocalDate start, LocalDate plannedEnd) {
         Cohort cohort = get(current, id);
         if (cohort.getVersion() != version) {
-            throw ApiException.conflict("VERSION_CONFLICT", "Quelqu'un a modifié cette cohorte entre-temps. Rechargez la page.");
+            throw ApiException.conflict("VERSION_CONFLICT", "error.cohort.changed");
         }
-        if (cohort.isClosed()) throw ApiException.conflict("INVALID_TRANSITION", "Cette cohorte est close.");
+        if (cohort.isClosed()) throw ApiException.conflict("INVALID_TRANSITION", "error.cohort.closed");
         checkDates(start, plannedEnd);
         cohort.update(name.strip(), start, plannedEnd);
         try {
@@ -179,7 +180,7 @@ public class CohortService implements CohortEnrollmentPort, CohortUsage {
     public CohortActivity overrideDueDate(CurrentMember current, UUID cohortActivityId, LocalDate date) {
         CohortActivity activity = cohortActivities.findById(cohortActivityId).filter(CohortActivity::isLive).orElseThrow(ApiException::notFound);
         Cohort cohort = get(current, activity.getCohortId());
-        if (cohort.isClosed()) throw ApiException.conflict("INVALID_TRANSITION", "Cette cohorte est close.");
+        if (cohort.isClosed()) throw ApiException.conflict("INVALID_TRANSITION", "error.cohort.closed");
         activity.overrideDueDate(date);
         return activity;
     }
@@ -189,7 +190,7 @@ public class CohortService implements CohortEnrollmentPort, CohortUsage {
     public CohortActivity attachResources(CurrentMember current, UUID cohortActivityId, List<UUID> resourceIds) {
         CohortActivity activity = cohortActivities.findById(cohortActivityId).filter(CohortActivity::isLive).orElseThrow(ApiException::notFound);
         Cohort cohort = get(current, activity.getCohortId());
-        if (cohort.isClosed()) throw ApiException.conflict("INVALID_TRANSITION", "Cette cohorte est close.");
+        if (cohort.isClosed()) throw ApiException.conflict("INVALID_TRANSITION", "error.cohort.closed");
         resourceService.checkAttachable(resourceIds, activity.resourceIds());
         activity.attachResources(resourceIds, current.organizationId());
         cohortActivities.flush();
@@ -201,7 +202,7 @@ public class CohortService implements CohortEnrollmentPort, CohortUsage {
     public void delete(CurrentMember current, UUID id) {
         Cohort cohort = get(current, id);
         if (enrollments.countByCohortId(id) > 0) {
-            throw ApiException.conflict("HAS_HISTORY", "Cette cohorte a des projets : clôturez-la plutôt que de la supprimer.");
+            throw ApiException.conflict("HAS_HISTORY", "error.cohort.hasProjects");
         }
         cohortActivities.deleteAll(cohortActivities.findAllByCohortIdAndDeletedAtIsNullOrderByPosition(id));
         cohortActivities.flush();
@@ -211,7 +212,7 @@ public class CohortService implements CohortEnrollmentPort, CohortUsage {
             cohorts.delete(cohort);
             cohorts.flush();
         } catch (DataIntegrityViolationException e) {
-            throw ApiException.conflict("HAS_HISTORY", "Des invitations ont été envoyées pour cette cohorte : clôturez-la plutôt que de la supprimer.");
+            throw ApiException.conflict("HAS_HISTORY", "error.cohort.hasInvitations");
         }
     }
 
@@ -222,14 +223,14 @@ public class CohortService implements CohortEnrollmentPort, CohortUsage {
     @Transactional
     public Cohort close(CurrentMember current, UUID id, List<OutcomeChoice> choices) {
         Cohort cohort = get(current, id);
-        if (cohort.isClosed()) throw ApiException.conflict("INVALID_TRANSITION", "Cette cohorte est déjà close.");
+        if (cohort.isClosed()) throw ApiException.conflict("INVALID_TRANSITION", "error.cohort.alreadyClosed");
         Map<UUID, OutcomeChoice> byEnrollment = choices.stream()
                 .collect(Collectors.toMap(OutcomeChoice::enrollmentId, Function.identity(), (a, b) -> b));
         List<Enrollment> active = enrollments.findAllByCohortIdOrderByStartedAt(id).stream().filter(Enrollment::isActive).toList();
         for (Enrollment enrollment : active) {
             OutcomeChoice choice = byEnrollment.get(enrollment.getId());
             if (choice == null) {
-                throw ApiException.invalid("outcomes", "OUTCOME_REQUIRED", "Choisissez une issue pour chaque projet encore en cours.");
+                throw ApiException.invalid("outcomes", "OUTCOME_REQUIRED", "error.cohort.outcomes");
             }
             end(current, cohort, enrollment, choice);
         }
@@ -255,11 +256,11 @@ public class CohortService implements CohortEnrollmentPort, CohortUsage {
     private Cohort promotionTarget(Cohort from, UUID targetId) {
         Program program = programs.findById(from.getProgramId()).orElseThrow(ApiException::notFound);
         if (program.getNextProgramId() == null) {
-            throw ApiException.invalid("targetCohortId", "NO_NEXT_PROGRAM", "Ce programme n'a pas de programme suivant : définissez-le pour promouvoir.");
+            throw ApiException.invalid("targetCohortId", "NO_NEXT_PROGRAM", "error.cohort.noNext");
         }
         Cohort target = targetId == null ? null : cohorts.findById(targetId).orElse(null);
         if (target == null || !target.getProgramId().equals(program.getNextProgramId()) || target.isClosed()) {
-            throw ApiException.invalid("targetCohortId", "INVALID_TARGET", "Choisissez une cohorte à venir ou en cours du programme suivant.");
+            throw ApiException.invalid("targetCohortId", "INVALID_TARGET", "error.cohort.nextCohort");
         }
         return target;
     }
@@ -270,11 +271,11 @@ public class CohortService implements CohortEnrollmentPort, CohortUsage {
     @Transactional(readOnly = true)
     public void checkCanInviteInto(CurrentMember inviter, UUID cohortId) {
         Cohort cohort = cohorts.findById(cohortId).orElseThrow(() ->
-                ApiException.invalid("cohortId", "NOT_FOUND", "Cette cohorte n'existe pas."));
+                ApiException.invalid("cohortId", "NOT_FOUND", "error.cohort.notFound"));
         if (!policy.canSee(inviter, cohort)) {
-            throw ApiException.forbidden("Vous ne pouvez inviter que dans les cohortes dont vous êtes coach.");
+            throw ApiException.forbidden("error.cohort.inviteOwn");
         }
-        if (cohort.isClosed()) throw ApiException.conflict("INVALID_TRANSITION", "Cette cohorte est close.");
+        if (cohort.isClosed()) throw ApiException.conflict("INVALID_TRANSITION", "error.cohort.closed");
     }
 
     @Override
@@ -285,7 +286,7 @@ public class CohortService implements CohortEnrollmentPort, CohortUsage {
     @Override
     public void addHolder(UUID memberId, UUID projectId) {
         Project project = projects.findById(projectId).orElseThrow(() ->
-                ApiException.conflict("INVALID_TRANSITION", "Ce projet n'existe plus."));
+                ApiException.conflict("INVALID_TRANSITION", "error.cohort.projectGone"));
         project.addHolder(memberId, TenantContext.require());
     }
 
@@ -297,8 +298,8 @@ public class CohortService implements CohortEnrollmentPort, CohortUsage {
     /** Crée le projet de l'entrepreneur et sa participation à la cohorte. */
     public Enrollment enroll(UUID memberId, UUID cohortId, String proposedProjectName, String firstName) {
         Cohort cohort = cohorts.findById(cohortId).filter(c -> !c.isClosed()).orElseThrow(() ->
-                ApiException.conflict("INVALID_TRANSITION", "Cette cohorte est close : demandez une nouvelle invitation."));
-        String name = proposedProjectName == null || proposedProjectName.isBlank() ? "Projet de " + firstName : proposedProjectName.strip();
+                ApiException.conflict("INVALID_TRANSITION", "error.cohort.closedInvite"));
+        String name = proposedProjectName == null || proposedProjectName.isBlank() ? Messages.t("cohort.defaultProjectName", "name", firstName) : proposedProjectName.strip();
         Project project = projects.save(new Project(name, memberId, TenantContext.require()));
         return enrollments.save(new Enrollment(project.getId(), cohort.getId(), clock.instant()));
     }
@@ -323,7 +324,7 @@ public class CohortService implements CohortEnrollmentPort, CohortUsage {
 
     private static void checkDates(LocalDate start, LocalDate plannedEnd) {
         if (plannedEnd.isBefore(start)) {
-            throw ApiException.invalid("plannedEndDate", "DATE_BEFORE_START", "La date de fin doit suivre la date de début.");
+            throw ApiException.invalid("plannedEndDate", "DATE_BEFORE_START", "error.cohort.dates");
         }
     }
 
@@ -332,12 +333,12 @@ public class CohortService implements CohortEnrollmentPort, CohortUsage {
         for (UUID id : ids) {
             Member m = found.get(id);
             if (m == null || !m.isActive() || m.getRole() == MemberRole.PARTICIPANT) {
-                throw ApiException.invalid("facilitatorIds", "NOT_A_COACH", "Les coachs d'une cohorte sont des coachs ou des admins de la structure.");
+                throw ApiException.invalid("facilitatorIds", "NOT_A_COACH", "error.cohort.coaches");
             }
         }
     }
 
     private static ApiException duplicateName() {
-        return ApiException.conflict("DUPLICATE", "Une cohorte porte déjà ce nom dans ce programme.");
+        return ApiException.conflict("DUPLICATE", "error.cohort.nameTaken");
     }
 }

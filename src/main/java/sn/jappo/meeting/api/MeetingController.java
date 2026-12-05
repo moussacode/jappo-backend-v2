@@ -120,7 +120,7 @@ public class MeetingController {
                                                    @RequestParam(required = false) UUID cohortId,
                                                    @RequestParam(required = false) UUID enrollmentId) {
         if (from != null && to != null && (!to.isAfter(from) || Duration.between(from, to).compareTo(MAX_RANGE) > 0)) {
-            throw ApiException.invalid("to", "RANGE", "La période doit être positive et ne pas dépasser 18 mois.");
+            throw ApiException.invalid("to", "RANGE", "error.meeting.period");
         }
         return new Items<>(meetings.list(CurrentMember.require(), from, to, cohortId, enrollmentId).stream()
                 .map(MeetingController::response).toList());

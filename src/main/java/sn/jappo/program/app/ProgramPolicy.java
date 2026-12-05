@@ -20,7 +20,7 @@ public class ProgramPolicy {
     /** Le coach voit le programme mais n'a pas le droit d'agir : 403 (et non 404). */
     public void checkCanEditContent(CurrentMember member, Program program) {
         if (!canEditContent(member, program)) {
-            throw ApiException.forbidden("Seuls l'admin et les coachs éditeurs de ce programme peuvent modifier son contenu.");
+            throw ApiException.forbidden("error.program.notEditor");
         }
     }
 }

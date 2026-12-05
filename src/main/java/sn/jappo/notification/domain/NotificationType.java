@@ -1,7 +1,8 @@
 package sn.jappo.notification.domain;
 
 import java.util.Arrays;
-import java.util.Optional;
+import java.util.Optional;
+import sn.jappo.shared.i18n.Messages;
 
 /**
  * Types de notification (docs/api.md, § 7). Chacun a un code stable (stocké), un libellé pour les
@@ -10,25 +11,25 @@ import java.util.Optional;
  */
 public enum NotificationType {
 
-    DELIVERABLE_SUBMITTED("deliverable.submitted", "Livrable rendu", "Un projet de vos cohortes rend un livrable.",
+    DELIVERABLE_SUBMITTED("deliverable.submitted", "notify.type.deliverableSubmitted.label", "notify.type.deliverableSubmitted.description",
             Audience.STAFF, true, false),
-    DELIVERABLE_CHANGES_REQUESTED("deliverable.changes_requested", "Correction demandée", "Votre coach demande une correction.",
+    DELIVERABLE_CHANGES_REQUESTED("deliverable.changes_requested", "notify.type.changesRequested.label", "notify.type.changesRequested.description",
             Audience.PARTICIPANT, true, false),
-    DELIVERABLE_APPROVED("deliverable.approved", "Livrable validé", "Votre coach valide un livrable.",
+    DELIVERABLE_APPROVED("deliverable.approved", "notify.type.deliverableApproved.label", "notify.type.deliverableApproved.description",
             Audience.PARTICIPANT, true, false),
-    DELIVERABLE_REOPENED("deliverable.reopened", "Livrable rouvert", "Un livrable validé est rouvert pour correction.",
+    DELIVERABLE_REOPENED("deliverable.reopened", "notify.type.deliverableReopened.label", "notify.type.deliverableReopened.description",
             Audience.PARTICIPANT, true, false),
-    DELIVERABLE_COMMENT("deliverable.comment_created", "Nouveau message", "Un message dans le fil d'un livrable que vous suivez.",
+    DELIVERABLE_COMMENT("deliverable.comment_created", "notify.type.deliverableComment.label", "notify.type.deliverableComment.description",
             Audience.ALL, true, true),
-    ACTIVITY_ADDED("activity.added", "Nouvelle activité", "Votre coach ajoute une activité à votre parcours.",
+    ACTIVITY_ADDED("activity.added", "notify.type.activityAdded.label", "notify.type.activityAdded.description",
             Audience.PARTICIPANT, true, false),
-    INVITATION_ACCEPTED("invitation.accepted", "Invitation acceptée", "Une personne que vous avez invitée vous rejoint.",
+    INVITATION_ACCEPTED("invitation.accepted", "notify.type.invitationAccepted.label", "notify.type.invitationAccepted.description",
             Audience.ALL, false, false),
-    MEETING_SCHEDULED("meeting.scheduled", "Séance planifiée", "On vous invite à une séance.",
+    MEETING_SCHEDULED("meeting.scheduled", "notify.type.meetingScheduled.label", "notify.type.meetingScheduled.description",
             Audience.ALL, true, false),
-    MEETING_UPDATED("meeting.updated", "Séance modifiée", "L'horaire ou le lieu d'une de vos séances change.",
+    MEETING_UPDATED("meeting.updated", "notify.type.meetingUpdated.label", "notify.type.meetingUpdated.description",
             Audience.ALL, true, false),
-    MEETING_CANCELLED("meeting.cancelled", "Séance annulée", "Une de vos séances est annulée.",
+    MEETING_CANCELLED("meeting.cancelled", "notify.type.meetingCancelled.label", "notify.type.meetingCancelled.description",
             Audience.ALL, true, false);
 
     /** À qui s'adresse le type (pour présenter les préférences). */
@@ -55,8 +56,9 @@ public enum NotificationType {
     }
 
     public String code() { return code; }
-    public String label() { return label; }
-    public String description() { return description; }
+    /** Dans la langue de la requête. */
+    public String label() { return Messages.t(label); }
+    public String description() { return Messages.t(description); }
     public Audience audience() { return audience; }
     public boolean emailByDefault() { return emailByDefault; }
     public boolean grouped() { return grouped; }

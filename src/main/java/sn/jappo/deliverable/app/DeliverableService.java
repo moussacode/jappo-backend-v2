@@ -229,7 +229,7 @@ public class DeliverableService {
         Activity.DeliverableFormat format = c.activity().getDeliverableFormat();
         requireHolderCanSubmit(c);
         if (format != Activity.DeliverableFormat.TEXT && format != Activity.DeliverableFormat.DOCUMENT) {
-            throw ApiException.conflict("INVALID_TRANSITION", "Un fichier ou un lien se rend directement, sans brouillon.");
+            throw ApiException.conflict("INVALID_TRANSITION", "error.deliverable.noDraft");
         }
         Deliverable d = findOrCreate(c);
         DeliverableVersion draft = versions.findByDeliverableIdAndNumberIsNull(d.getId()).orElse(null);
@@ -250,7 +250,7 @@ public class DeliverableService {
     @Transactional
     public View deleteDraft(CurrentMember current, UUID enrollmentId, UUID activityId) {
         Context c = context(current, enrollmentId, activityId);
-        if (!c.holder()) throw ApiException.forbidden("Seuls les porteurs du projet gèrent le brouillon.");
+        if (!c.holder()) throw ApiException.forbidden("error.deliverable.draftRights");
         deliverables.findByEnrollmentIdAndCohortActivityId(enrollmentId, c.activity().getId())
                 .flatMap(d -> versions.findByDeliverableIdAndNumberIsNull(d.getId()))
                 .ifPresent(versions::delete);
@@ -268,7 +268,7 @@ public class DeliverableService {
     public View submit(CurrentMember current, UUID enrollmentId, UUID activityId, Content content, String submissionKey) {
         Context c = context(current, enrollmentId, activityId);
         String key = submissionKey == null || submissionKey.isBlank() ? null : submissionKey.strip();
-        if (key != null && key.length() > 64) throw ApiException.invalid("Idempotency-Key", "SIZE", "Clé d'envoi trop longue.");
+        if (key != null && key.length() > 64) throw ApiException.invalid("Idempotency-Key", "SIZE", "error.deliverable.keyTooLong");
         // Même clé déjà reçue (nouvel essai après une coupure) : le rendu a eu lieu, on le renvoie
         if (key != null) {
             Deliverable known = deliverables.findByEnrollmentIdAndCohortActivityId(c.enrollment().getId(), c.activity().getId()).orElse(null);
@@ -280,7 +280,7 @@ public class DeliverableService {
         DeliverableVersion draft = versions.findByDeliverableIdAndNumberIsNull(d.getId()).orElse(null);
         DeliverableVersion version = switch (c.activity().getDeliverableFormat()) {
             case FILE -> {
-                if (content.fileId() == null) throw ApiException.invalid("fileId", "NOT_NULL", "Joignez un fichier.");
+                if (content.fileId() == null) throw ApiException.invalid("fileId", "NOT_NULL", "error.deliverable.file");
                 yield DeliverableVersion.file(d.getId(), files.claim(current, content.fileId()).getId());
             }
             case LINK -> DeliverableVersion.link(d.getId(), cleanUrl(content.url()));
@@ -313,11 +313,11 @@ public class DeliverableService {
     public View requestChanges(CurrentMember current, UUID enrollmentId, UUID activityId, String body, LocalDate correctionDueDate) {
         Context c = requireReviewer(current, enrollmentId, activityId);
         if (correctionDueDate != null && correctionDueDate.isBefore(cohortService.today())) {
-            throw ApiException.invalid("correctionDueDate", "FUTURE_OR_PRESENT", "L'échéance de correction ne peut pas être passée.");
+            throw ApiException.invalid("correctionDueDate", "FUTURE_OR_PRESENT", "error.deliverable.pastDeadline");
         }
         Deliverable d = existing(c);
         d.changesRequested();
-        String text = required(body, "Expliquez ce qu'il faut corriger.");
+        String text = required(body, "error.deliverable.explainChanges");
         decide(c, d, current, DeliverableComment.Kind.CHANGES_REQUESTED, text, correctionDueDate);
         publish(DeliverableEvent.Kind.CHANGES_REQUESTED, c, d, current, versions.lastNumber(d.getId()), text, correctionDueDate);
         return view(c);
@@ -339,7 +339,7 @@ public class DeliverableService {
         Context c = requireReviewer(current, enrollmentId, activityId);
         Deliverable d = existing(c);
         d.reopened();
-        String text = required(body, "Expliquez pourquoi vous rouvrez ce livrable.");
+        String text = required(body, "error.deliverable.explainReopen");
         decide(c, d, current, DeliverableComment.Kind.REOPENED, text, null);
         publish(DeliverableEvent.Kind.REOPENED, c, d, current, versions.lastNumber(d.getId()), text, null);
         return view(c);
@@ -353,9 +353,9 @@ public class DeliverableService {
         Deliverable d = findOrCreate(c);
         UUID versionId = versionNumber == null ? null : versions.findByDeliverableIdAndNumber(d.getId(), versionNumber)
                 .map(DeliverableVersion::getId)
-                .orElseThrow(() -> ApiException.invalid("versionNumber", "NOT_FOUND", "Cette version n'existe pas."));
+                .orElseThrow(() -> ApiException.invalid("versionNumber", "NOT_FOUND", "error.deliverable.versionNotFound"));
         DeliverableComment comment = new DeliverableComment(d.getId(), current.memberId(), DeliverableComment.Kind.COMMENT,
-                required(body, "Écrivez un message."), versionId, null);
+                required(body, "error.chat.empty"), versionId, null);
         DeliverableComment saved = comments.saveAndFlush(comment);
         publish(DeliverableEvent.Kind.COMMENTED, c, d, current, versionNumber, saved.getBody(), null);
         return saved;
@@ -364,7 +364,7 @@ public class DeliverableService {
     @Transactional
     public DeliverableComment editComment(CurrentMember current, UUID enrollmentId, UUID activityId, UUID commentId, String body) {
         DeliverableComment comment = ownComment(current, enrollmentId, activityId, commentId);
-        comment.edit(required(body, "Écrivez un message."), clock.instant());
+        comment.edit(required(body, "error.chat.empty"), clock.instant());
         return comments.saveAndFlush(comment);
     }
 
@@ -428,14 +428,14 @@ public class DeliverableService {
     }
 
     private void requireHolderCanSubmit(Context c) {
-        if (!c.holder()) throw ApiException.forbidden("Seuls les porteurs du projet rendent ce livrable.");
-        if (!c.enrollment().isActive()) throw ApiException.conflict("INVALID_TRANSITION", "Cette participation est terminée.");
+        if (!c.holder()) throw ApiException.forbidden("error.deliverable.submitRights");
+        if (!c.enrollment().isActive()) throw ApiException.conflict("INVALID_TRANSITION", "error.tracking.ended");
     }
 
     private Context requireReviewer(CurrentMember current, UUID enrollmentId, UUID activityId) {
         Context c = context(current, enrollmentId, activityId);
-        if (!c.reviewer()) throw ApiException.forbidden("Seuls les coachs de la cohorte et l'admin relisent ce livrable.");
-        if (!c.enrollment().isActive()) throw ApiException.conflict("INVALID_TRANSITION", "Cette participation est terminée.");
+        if (!c.reviewer()) throw ApiException.forbidden("error.deliverable.reviewRights");
+        if (!c.enrollment().isActive()) throw ApiException.conflict("INVALID_TRANSITION", "error.tracking.ended");
         return c;
     }
 
@@ -446,7 +446,7 @@ public class DeliverableService {
 
     private Deliverable existing(Context c) {
         return deliverables.findByEnrollmentIdAndCohortActivityId(c.enrollment().getId(), c.activity().getId())
-                .orElseThrow(() -> ApiException.conflict("INVALID_TRANSITION", "Rien n'a encore été rendu."));
+                .orElseThrow(() -> ApiException.conflict("INVALID_TRANSITION", "error.deliverable.nothingSubmitted"));
     }
 
     /** Décision du coach : elle laisse sa trace dans le fil, rattachée à la dernière version. */
@@ -477,13 +477,13 @@ public class DeliverableService {
         DeliverableComment comment = comments.findById(commentId).filter(x -> x.getDeliverableId().equals(d.getId()))
                 .orElseThrow(ApiException::notFound);
         if (!comment.editableBy(current.memberId(), clock.instant())) {
-            throw ApiException.forbidden("Un message se modifie ou se supprime par son auteur, dans les 15 minutes.");
+            throw ApiException.forbidden("error.deliverable.commentWindow");
         }
         return comment;
     }
 
     private DocumentTemplate template(CohortActivity activity) {
-        if (activity.getDocumentTemplateId() == null) throw ApiException.conflict("INVALID_STATE", "Aucun modèle de document n'est choisi.");
+        if (activity.getDocumentTemplateId() == null) throw ApiException.conflict("INVALID_STATE", "error.deliverable.noTemplate");
         return templates.findById(activity.getDocumentTemplateId()).orElseThrow(ApiException::notFound);
     }
 
@@ -494,22 +494,22 @@ public class DeliverableService {
 
     private static String cleanText(String text, boolean forSubmission) {
         String value = text == null ? "" : text.strip();
-        if (forSubmission && value.isEmpty()) throw ApiException.invalid("text", "NOT_BLANK", "Le texte est vide.");
-        if (value.length() > MAX_TEXT) throw ApiException.invalid("text", "SIZE", "Le texte dépasse 100 000 caractères.");
+        if (forSubmission && value.isEmpty()) throw ApiException.invalid("text", "NOT_BLANK", "error.deliverable.textEmpty");
+        if (value.length() > MAX_TEXT) throw ApiException.invalid("text", "SIZE", "error.deliverable.textTooLong");
         return value;
     }
 
     /** Un lien web complet (http ou https), 2 048 caractères au plus. */
     static String cleanUrl(String url) {
         String value = url == null ? "" : url.strip();
-        if (value.isEmpty()) throw ApiException.invalid("url", "NOT_BLANK", "Indiquez le lien.");
-        if (value.length() > 2048) throw ApiException.invalid("url", "SIZE", "Le lien est trop long.");
+        if (value.isEmpty()) throw ApiException.invalid("url", "NOT_BLANK", "error.deliverable.link");
+        if (value.length() > 2048) throw ApiException.invalid("url", "SIZE", "error.deliverable.linkTooLong");
         try {
             URI uri = URI.create(value);
             String scheme = uri.getScheme() == null ? "" : uri.getScheme().toLowerCase();
             if (!(scheme.equals("http") || scheme.equals("https")) || uri.getHost() == null) throw new IllegalArgumentException();
         } catch (IllegalArgumentException e) {
-            throw ApiException.invalid("url", "URL", "Le lien doit commencer par https:// (ou http://).");
+            throw ApiException.invalid("url", "URL", "error.deliverable.linkScheme");
         }
         return value;
     }
@@ -521,13 +521,13 @@ public class DeliverableService {
         Map<String, String> clean = new LinkedHashMap<>();
         if (data != null) {
             data.forEach((k, v) -> {
-                if (!keys.contains(k)) throw ApiException.invalid("document", "UNKNOWN_BLOCK", "Ce document contient un bloc inconnu.");
+                if (!keys.contains(k)) throw ApiException.invalid("document", "UNKNOWN_BLOCK", "error.deliverable.unknownBlock");
                 String value = v == null ? "" : v.strip();
-                if (value.length() > MAX_BLOCK) throw ApiException.invalid("document", "SIZE", "Un bloc dépasse 10 000 caractères.");
+                if (value.length() > MAX_BLOCK) throw ApiException.invalid("document", "SIZE", "error.deliverable.blockTooLong");
                 if (!value.isEmpty()) clean.put(k, value);
             });
         }
-        if (forSubmission && clean.isEmpty()) throw ApiException.invalid("document", "NOT_BLANK", "Le document est vide.");
+        if (forSubmission && clean.isEmpty()) throw ApiException.invalid("document", "NOT_BLANK", "error.deliverable.documentEmpty");
         return JSON.writeValueAsString(clean);
     }
 

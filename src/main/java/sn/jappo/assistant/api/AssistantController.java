@@ -36,6 +36,8 @@ import java.util.UUID;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import sn.jappo.shared.web.Items;
+import sn.jappo.shared.i18n.Messages;
+import sn.jappo.shared.i18n.Languages;
 
 /** Assistant IA (docs/api.md, § 8.9). */
 @RestController
@@ -81,7 +83,8 @@ public class AssistantController {
         AssistantService.Prepared prepared = assistant.prepare(CurrentMember.require(), new AssistantService.Ask(body.conversationId(),
                 body.message(), body.mode(), new AssistantContext.Subject(body.enrollmentId(), body.projectId(), body.activityId(), body.cohortId())));
         SseEmitter emitter = new SseEmitter(Duration.ofMinutes(3).toMillis());
-        STREAMS.execute(() -> {
+        String language = Languages.current(); // le flux répond hors de la requête
+        STREAMS.execute(() -> Languages.runIn(language, () -> {
             try {
                 send(emitter, "start", Map.of("conversationId", prepared.conversationId(), "title", prepared.title(),
                         "label", prepared.label() == null ? "" : prepared.label()));
@@ -90,17 +93,17 @@ public class AssistantController {
                 send(emitter, "done", Map.of("conversationId", prepared.conversationId(), "messageId", messageId));
                 emitter.complete();
             } catch (LlmClient.Unavailable e) {
-                sendQuietly(emitter, "error", Map.of("message", e.getMessage()));
+                sendQuietly(emitter, "error", Map.of("message", e.message(language)));
                 emitter.complete();
             } catch (UncheckedIOException e) {
                 LOG.debug("Assistant : la personne a fermé la réponse en cours");
                 emitter.complete();
             } catch (RuntimeException e) {
                 LOG.error("Assistant : erreur inattendue", e);
-                sendQuietly(emitter, "error", Map.of("message", "L'assistant a rencontré un problème. Réessayez dans un instant."));
+                sendQuietly(emitter, "error", Map.of("message", Messages.in(language, "error.ai.unexpected")));
                 emitter.complete();
             }
-        });
+        }));
         return emitter;
     }
 

@@ -35,7 +35,8 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.util.function.Function;
-import java.util.stream.Collectors;
+import java.util.stream.Collectors;
+import sn.jappo.shared.i18n.Messages;
 
 /** Écran Projets : liste filtrée, triée, paginée, et export CSV (docs/api.md, § 8.5). */
 @RestController
@@ -94,7 +95,7 @@ public class ProjectListController {
         int number = page == null ? 0 : page;
         int pageSize = size == null ? PageResponse.DEFAULT_SIZE : size;
         if (number < 0 || pageSize < 1 || pageSize > PageResponse.MAX_SIZE) {
-            throw ApiException.invalid("size", "PAGE_RANGE", "La page doit être positive et la taille comprise entre 1 et " + PageResponse.MAX_SIZE + ".");
+            throw ApiException.invalid("size", "PAGE_RANGE", "error.page.range", "max", PageResponse.MAX_SIZE);
         }
         ProjectListService.Result result = service.list(CurrentMember.require(),
                 new ProjectListService.Filters(programId, cohortId, status == null ? Set.of() : status, late, stalled, q),
@@ -122,18 +123,18 @@ public class ProjectListController {
         List<String> keys = columns == null || columns.isEmpty()
                 ? List.of("name", "program", "cohort", "currentStep", "progress", "status") : columns;
         for (String key : keys) {
-            if (!available.containsKey(key)) throw ApiException.invalid("columns", "UNKNOWN_COLUMN", "Colonne inconnue : " + key + ".");
+            if (!available.containsKey(key)) throw ApiException.invalid("columns", "UNKNOWN_COLUMN", "error.unknownColumn", "column", key);
         }
         ProjectListService.Result result = service.list(CurrentMember.require(),
                 new ProjectListService.Filters(programId, cohortId, status == null ? Set.of() : status, late, stalled, q),
                 ProjectListService.parseSort(sort));
 
         StringBuilder csv = new StringBuilder("﻿"); // BOM : Excel reconnaît l'UTF-8 (accents)
-        csv.append(keys.stream().map(k -> cell(available.get(k).header())).collect(Collectors.joining(";"))).append("\r\n");
+        csv.append(keys.stream().map(k -> cell(Messages.t(available.get(k).header()))).collect(Collectors.joining(";"))).append("\r\n");
         for (Row row : result.rows()) {
             csv.append(keys.stream().map(k -> cell(available.get(k).value().apply(row))).collect(Collectors.joining(";"))).append("\r\n");
         }
-        String filename = "projets-" + LocalDate.now(zone) + ".csv";
+        String filename = Messages.t("export.projects.filename") + "-" + LocalDate.now(zone) + ".csv";
         return ResponseEntity.ok()
                 .contentType(new MediaType("text", "csv", StandardCharsets.UTF_8))
                 .header(HttpHeaders.CONTENT_DISPOSITION, ContentDisposition.attachment().filename(filename).build().toString())
@@ -143,29 +144,29 @@ public class ProjectListController {
 
     private static Map<String, Column> columns(ZoneId zone) {
         Map<String, Column> c = new LinkedHashMap<>();
-        c.put("name", new Column("Projet", r -> r.project().getName()));
-        c.put("holders", new Column("Porteurs", r -> names(r.holders())));
-        c.put("program", new Column("Programme", r -> r.program().getTitle()));
-        c.put("cohort", new Column("Cohorte", r -> r.cohort().getName()));
-        c.put("currentStep", new Column("Étape en cours", r -> !r.active() ? "" : r.progress().currentStep() == null ? "Terminé" : r.progress().currentStep().getTitle()));
-        c.put("progress", new Column("Progression (%)", r -> String.valueOf(r.progress().percent())));
-        c.put("status", new Column("Statut", r -> statusLabel(r.status())));
-        c.put("lateCount", new Column("Activités en retard", r -> String.valueOf(r.active() ? r.progress().lateCount() : 0)));
-        c.put("pendingReviewCount", new Column("Retours en attente", r -> String.valueOf(r.active() ? r.progress().toReview() : 0)));
-        c.put("daysInStep", new Column("Jours dans l'étape", r -> r.active() && !r.progress().finished() ? String.valueOf(r.progress().daysInStep()) : ""));
-        c.put("lastActivityAt", new Column("Dernière activité", r -> r.lastActivityAt().atZone(zone).toLocalDate().toString()));
-        c.put("coaches", new Column("Coachs", r -> names(r.coaches())));
+        c.put("name", new Column("export.projects.name", r -> r.project().getName()));
+        c.put("holders", new Column("export.projects.holders", r -> names(r.holders())));
+        c.put("program", new Column("export.projects.program", r -> r.program().getTitle()));
+        c.put("cohort", new Column("export.projects.cohort", r -> r.cohort().getName()));
+        c.put("currentStep", new Column("export.projects.currentStep", r -> !r.active() ? "" : r.progress().currentStep() == null ? Messages.t("export.projects.finished") : r.progress().currentStep().getTitle()));
+        c.put("progress", new Column("export.projects.progress", r -> String.valueOf(r.progress().percent())));
+        c.put("status", new Column("export.projects.status", r -> statusLabel(r.status())));
+        c.put("lateCount", new Column("export.projects.lateCount", r -> String.valueOf(r.active() ? r.progress().lateCount() : 0)));
+        c.put("pendingReviewCount", new Column("export.projects.pendingReviewCount", r -> String.valueOf(r.active() ? r.progress().toReview() : 0)));
+        c.put("daysInStep", new Column("export.projects.daysInStep", r -> r.active() && !r.progress().finished() ? String.valueOf(r.progress().daysInStep()) : ""));
+        c.put("lastActivityAt", new Column("export.projects.lastActivityAt", r -> r.lastActivityAt().atZone(zone).toLocalDate().toString()));
+        c.put("coaches", new Column("export.projects.coaches", r -> names(r.coaches())));
         return c;
     }
 
     private static String statusLabel(Enrollment.Status status) {
-        return switch (status) {
-            case IN_PROGRESS -> "En cours";
-            case COMPLETED -> "Terminé";
-            case PROMOTED -> "Promu";
-            case ON_HOLD -> "À revoir";
-            case DROPPED -> "Abandonné";
-        };
+        return Messages.t(switch (status) {
+            case IN_PROGRESS -> "status.enrollment.inProgress";
+            case COMPLETED -> "status.enrollment.completed";
+            case PROMOTED -> "status.enrollment.promoted";
+            case ON_HOLD -> "status.enrollment.onHold";
+            case DROPPED -> "status.enrollment.dropped";
+        });
     }
 
     private static String names(List<People.Person> people) {

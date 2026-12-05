@@ -23,7 +23,6 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneId;
-import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.LinkedHashSet;
@@ -33,6 +32,11 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 import java.util.regex.Pattern;
+import sn.jappo.shared.i18n.Messages;
+import sn.jappo.shared.i18n.Text;
+import sn.jappo.shared.i18n.Moment;
+import sn.jappo.shared.i18n.Languages;
+import sn.jappo.shared.mail.MailText;
 
 /**
  * Personnes extérieures à la structure dans une séance, comme sur Google Meet (docs/api.md, § 8.8).
@@ -53,7 +57,6 @@ public class MeetingGuestService {
     /** Au-delà, la salle d'attente est pleine : on ne fait plus attendre personne. */
     private static final int MAX_WAITING = 30;
     private static final Pattern EMAIL = Pattern.compile("^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$");
-    private static final DateTimeFormatter WHEN = DateTimeFormatter.ofPattern("EEEE d MMMM 'à' HH'h'mm", Locale.FRENCH);
 
     /** Ce qu'une personne extérieure voit d'une séance avant d'entrer. */
     public record PublicInfo(String organizationName, String organizationSlug, UUID meetingId, String title, Instant startsAt,
@@ -118,20 +121,20 @@ public class MeetingGuestService {
     public Request ask(String code, String name, String inviteToken, String rateKey) {
         rateLimiter.check("meeting-guest:" + rateKey, 20, Duration.ofHours(1));
         String cleanName = name == null ? "" : name.strip();
-        if (cleanName.isEmpty()) throw ApiException.invalid("name", "NOT_BLANK", "Indiquez votre nom.");
+        if (cleanName.isEmpty()) throw ApiException.invalid("name", "NOT_BLANK", "error.meeting.guestName");
         Meeting found = byCode(code);
         return inMeeting(found, meeting -> {
             Instant now = clock.instant();
-            if (!open(meeting, now)) throw ApiException.conflict("MEETING_ENDED", "Cette séance est terminée.");
+            if (!open(meeting, now)) throw ApiException.conflict("MEETING_ENDED", "error.meeting.ended");
             String secret = SecureTokens.generate();
             MeetingGuest guest = inviteToken == null ? null : guests.findByInviteHash(SecureTokens.hash(inviteToken))
                     .filter(g -> g.getMeetingId().equals(meeting.getId())).orElse(null);
             if (guest != null) {
-                if (guest.getStatus() == MeetingGuest.Status.REFUSED) throw ApiException.forbidden("Votre invitation a été retirée.");
+                if (guest.getStatus() == MeetingGuest.Status.REFUSED) throw ApiException.forbidden("error.meeting.guestRemoved");
                 guest.arrive(cleanName, SecureTokens.hash(secret), now);
             } else {
                 if (guests.countByMeetingIdAndStatus(meeting.getId(), MeetingGuest.Status.WAITING) >= MAX_WAITING) {
-                    throw ApiException.conflict("WAITING_ROOM_FULL", "Trop de personnes attendent déjà. Réessayez dans un instant.");
+                    throw ApiException.conflict("WAITING_ROOM_FULL", "error.meeting.lobbyFull");
                 }
                 guest = MeetingGuest.waiting(meeting.getId(), cleanName, SecureTokens.hash(secret), now);
             }
@@ -154,7 +157,7 @@ public class MeetingGuestService {
             if (guest.getStatus() != MeetingGuest.Status.ADMITTED) return new Progress(guest.getStatus().name(), opens, null, null);
             if (!meeting.isJoinable(now)) return new Progress("ADMITTED", opens, null, null);
             if (!livekit.configured()) {
-                throw new ApiException(HttpStatus.SERVICE_UNAVAILABLE, "VIDEO_UNAVAILABLE", "La visio n'est pas encore configurée.");
+                throw new ApiException(HttpStatus.SERVICE_UNAVAILABLE, "VIDEO_UNAVAILABLE", "error.meeting.videoMissing");
             }
             guest.recordArrival(now);
             Duration validity = MeetingService.tokenValidity(meeting, now);
@@ -190,12 +193,12 @@ public class MeetingGuestService {
             String email = raw == null ? "" : raw.strip().toLowerCase(Locale.ROOT);
             if (email.isEmpty()) continue;
             if (email.length() > 254 || !EMAIL.matcher(email).matches()) {
-                throw ApiException.invalid("guestEmails", "EMAIL_INVALID", "Adresse email invalide : " + email);
+                throw ApiException.invalid("guestEmails", "EMAIL_INVALID", "error.meeting.guestEmail", "email", email);
             }
             wanted.add(email);
         }
         if (wanted.size() > MAX_GUEST_EMAILS) {
-            throw ApiException.invalid("guestEmails", "TOO_MANY", "Au plus " + MAX_GUEST_EMAILS + " invités par email.");
+            throw ApiException.invalid("guestEmails", "TOO_MANY", "error.meeting.tooManyGuests", "max", MAX_GUEST_EMAILS);
         }
         List<MeetingGuest> current = of(meeting.getId());
         Set<String> known = new LinkedHashSet<>();
@@ -218,21 +221,15 @@ public class MeetingGuestService {
 
     private void sendInvitation(Organization organization, Meeting meeting, String inviterName, String email, String token) {
         ZoneId zone = organization.getTimezone() == null ? ZoneId.of("Africa/Dakar") : ZoneId.of(organization.getTimezone());
-        String when = meeting.getKind() == Meeting.Kind.LINK ? "quand vous le souhaitez (lien valable 30 jours)"
-                : WHEN.format(meeting.getStartsAt().atZone(zone)) + " (" + meeting.getDurationMinutes() + " min)";
-        mailer.send(email, inviterName + " vous invite à « " + meeting.getTitle() + " »", """
-                Bonjour,
-
-                %s (%s) vous invite à une séance en visio : « %s ».
-                Quand : %s.
-
-                Pour rejoindre la séance, suivez ce lien personnel, depuis votre navigateur :
-                %s/r/%s?invite=%s
-
-                Aucun compte n'est nécessaire. Ce lien vous est réservé : ne le transférez pas.
-
-                L'équipe JAPPO""".formatted(inviterName, organization.getName(), meeting.getTitle(), when,
-                properties.frontendUrl(), meeting.getJoinCode(), token));
+        // La personne invitée n'a pas de compte : la langue de la structure
+        String lang = Languages.orDefault(organization.getDefaultLocale());
+        Text when = meeting.getKind() == Meeting.Kind.LINK ? Text.of("mail.meetingGuest.anytime")
+                : Text.of("mail.meetingGuest.when", "when", Moment.of(meeting.getStartsAt(), zone, "dayTime"),
+                        "minutes", meeting.getDurationMinutes());
+        mailer.send(email, Messages.in(lang, "mail.meetingGuest.subject", "inviter", inviterName, "title", meeting.getTitle()),
+                MailText.body(lang, null, "mail.meetingGuest.body", "inviter", inviterName, "organization", organization.getName(),
+                        "title", meeting.getTitle(), "when", when, "url", properties.frontendUrl(),
+                        "code", meeting.getJoinCode(), "token", token));
     }
 
     // ------------------------------------------------------------------ interne
@@ -241,7 +238,7 @@ public class MeetingGuestService {
         String clean = code == null ? "" : code.strip().toLowerCase(Locale.ROOT);
         return systemScope.call(() -> meetings.findByJoinCode(clean))
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "MEETING_LINK_NOT_FOUND",
-                        "Ce lien de séance est introuvable. Vérifiez l'adresse reçue."));
+                        "error.meeting.linkNotFound"));
     }
 
     /** Dans la structure de la séance, dans une transaction. */

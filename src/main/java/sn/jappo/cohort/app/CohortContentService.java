@@ -76,7 +76,7 @@ public class CohortContentService {
         Cohort cohort = open(current, step.getCohortId());
         Enrollment target = enrollmentId == null ? null : enrollments.findById(enrollmentId)
                 .filter(e -> e.getCohortId().equals(cohort.getId()) && e.isActive())
-                .orElseThrow(() -> ApiException.invalid("enrollmentId", "UNKNOWN_ENROLLMENT", "Ce projet ne suit plus cette cohorte."));
+                .orElseThrow(() -> ApiException.invalid("enrollmentId", "UNKNOWN_ENROLLMENT", "error.cohort.projectLeft"));
         checkContent(content);
         List<CohortActivity> list = new ArrayList<>(activities.findAllByCohortStepIdAndDeletedAtIsNullOrderByPosition(step.getId()));
         CohortActivity draft = CohortActivity.added(cohort.getId(), step.getId(), enrollmentId, normalize(content), dueDateOverride,
@@ -117,7 +117,7 @@ public class CohortContentService {
         UUID targetId = targetStepId == null ? sourceStepId : targetStepId;
         CohortStep target = steps.findById(targetId).orElseThrow(ApiException::notFound);
         if (!target.getCohortId().equals(cohort.getId())) {
-            throw ApiException.invalid("stepId", "OTHER_COHORT", "L'étape de destination appartient à une autre cohorte.");
+            throw ApiException.invalid("stepId", "OTHER_COHORT", "error.cohort.otherCohort");
         }
         if (!targetId.equals(sourceStepId)) {
             ordering.park(activity);
@@ -146,7 +146,7 @@ public class CohortContentService {
         boolean started = deliverables.of(concerned.stream().map(Enrollment::getId).toList()).values().stream()
                 .anyMatch(byActivity -> byActivity.containsKey(activity.getId()));
         if (completed || started) {
-            throw ApiException.conflict("HAS_HISTORY", "Des projets ont déjà commencé cette activité : rendez-la facultative plutôt.");
+            throw ApiException.conflict("HAS_HISTORY", "error.cohort.activityStarted");
         }
         activity.delete(clock.instant());
         activities.flush();
@@ -175,7 +175,7 @@ public class CohortContentService {
     /** Cohorte visible par la personne (admin, coachs de la cohorte) et encore ouverte. */
     private Cohort open(CurrentMember current, UUID cohortId) {
         Cohort cohort = cohorts.get(current, cohortId);
-        if (cohort.isClosed()) throw ApiException.conflict("INVALID_TRANSITION", "Cette cohorte est close.");
+        if (cohort.isClosed()) throw ApiException.conflict("INVALID_TRANSITION", "error.cohort.closed");
         return cohort;
     }
 
@@ -185,8 +185,7 @@ public class CohortContentService {
 
     private static CohortActivity added(CohortActivity activity) {
         if (!activity.isAdded()) {
-            throw ApiException.conflict("FROM_PROGRAM", "Cette activité vient du programme : seules son échéance et ses ressources "
-                    + "s'ajustent dans la cohorte.");
+            throw ApiException.conflict("FROM_PROGRAM", "error.cohort.fromProgram");
         }
         return activity;
     }
@@ -207,7 +206,7 @@ public class CohortContentService {
     private void checkContent(Activity.Content content) {
         if (content.deliverableFormat() == Activity.DeliverableFormat.DOCUMENT
                 && (content.documentTemplateId() == null || templates.find(content.documentTemplateId()).isEmpty())) {
-            throw ApiException.invalid("documentTemplateId", "TEMPLATE_REQUIRED", "Choisissez le modèle de document à remplir.");
+            throw ApiException.invalid("documentTemplateId", "TEMPLATE_REQUIRED", "error.program.template");
         }
     }
 

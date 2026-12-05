@@ -95,6 +95,6 @@ public class RefreshTokenService {
     }
 
     private static ApiException expired() {
-        return ApiException.unauthenticated("Votre session a expiré. Reconnectez-vous.");
+        return ApiException.unauthenticated("error.auth.sessionExpired");
     }
 }

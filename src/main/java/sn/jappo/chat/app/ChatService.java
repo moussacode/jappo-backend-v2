@@ -45,6 +45,7 @@ import java.util.UUID;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
+import sn.jappo.shared.i18n.Messages;
 
 /**
  * Messagerie, à la manière de Slack (docs/api.md, § 8.13).
@@ -144,12 +145,12 @@ public class ChatService {
     /** Canal thématique : l'admin, pour une cohorte ou toute la structure ; un coach, pour une de ses cohortes. */
     @Transactional
     public ChannelView createTopic(CurrentMember current, String name, String description, UUID cohortId) {
-        if (name == null || name.isBlank()) throw ApiException.invalid("name", "REQUIRED", "Donnez un nom au canal.");
+        if (name == null || name.isBlank()) throw ApiException.invalid("name", "REQUIRED", "error.chat.name");
         if (cohortId != null) {
             Cohort cohort = cohorts.findById(cohortId).orElseThrow(ApiException::notFound);
             if (!current.is(MemberRole.ADMIN) && !cohort.hasFacilitator(current.memberId())) throw ApiException.notFound();
         } else if (!current.is(MemberRole.ADMIN)) {
-            throw ApiException.invalid("cohortId", "COHORT_REQUIRED", "Choisissez une de vos cohortes pour ce canal.");
+            throw ApiException.invalid("cohortId", "COHORT_REQUIRED", "error.chat.cohort");
         }
         Channel channel = channels.saveAndFlush(Channel.topic(name.strip(), blankToNull(description), cohortId));
         publishAfterCommit(audienceOf(channel), current, "chat.channel", Map.of("channelId", channel.getId().toString()));
@@ -160,14 +161,14 @@ public class ChatService {
     @Transactional
     public void archive(CurrentMember current, UUID channelId) {
         Channel channel = accessible(current, channelId);
-        if (!canManage(current, channel)) throw ApiException.forbidden("Seuls l'admin et l'auteur du canal l'archivent.");
+        if (!canManage(current, channel)) throw ApiException.forbidden("error.chat.archiveRights");
         channel.archive(clock.instant());
     }
 
     /** Conversation privée avec quelqu'un : retrouvée, ou créée. */
     @Transactional
     public ChannelView direct(CurrentMember current, UUID otherMemberId) {
-        if (otherMemberId.equals(current.memberId())) throw ApiException.invalid("memberId", "SELF", "Choisissez quelqu'un d'autre.");
+        if (otherMemberId.equals(current.memberId())) throw ApiException.invalid("memberId", "SELF", "error.chat.self");
         if (contacts(current).stream().noneMatch(p -> p.person().memberId().equals(otherMemberId))) throw ApiException.notFound();
         Channel channel = channels.findDirect(current.memberId(), otherMemberId)
                 .orElseGet(() -> channels.saveAndFlush(Channel.direct(current.memberId(), otherMemberId, current.organizationId())));
@@ -224,10 +225,10 @@ public class ChatService {
     @Transactional
     public MessageView post(CurrentMember current, UUID channelId, String body, UUID fileId, UUID resourceId) {
         Channel channel = accessible(current, channelId);
-        if (channel.getArchivedAt() != null) throw ApiException.conflict("CHANNEL_ARCHIVED", "Ce canal est archivé.");
+        if (channel.getArchivedAt() != null) throw ApiException.conflict("CHANNEL_ARCHIVED", "error.chat.archived");
         String text = blankToNull(body);
-        if (text == null && fileId == null && resourceId == null) throw ApiException.invalid("body", "EMPTY", "Écrivez un message.");
-        if (text != null && text.length() > MAX_BODY) throw ApiException.invalid("body", "TOO_LONG", "Un message fait au plus " + MAX_BODY + " caractères.");
+        if (text == null && fileId == null && resourceId == null) throw ApiException.invalid("body", "EMPTY", "error.chat.empty");
+        if (text != null && text.length() > MAX_BODY) throw ApiException.invalid("body", "TOO_LONG", "error.chat.tooLong", "max", MAX_BODY);
         if (fileId != null) files.claim(current, fileId);
         if (resourceId != null) checkShareable(current, resourceId);
         Instant now = clock.instant();
@@ -244,11 +245,11 @@ public class ChatService {
         Message message = messages.findById(messageId).orElseThrow(ApiException::notFound);
         Channel channel = accessible(current, message.getChannelId());
         if (!message.getAuthorMemberId().equals(current.memberId()) || message.isDeleted()) {
-            throw ApiException.forbidden("Seul son auteur modifie un message.");
+            throw ApiException.forbidden("error.chat.editRights");
         }
         String text = blankToNull(body);
-        if (text == null && message.getFileId() == null && message.getResourceId() == null) throw ApiException.invalid("body", "EMPTY", "Écrivez un message.");
-        if (text != null && text.length() > MAX_BODY) throw ApiException.invalid("body", "TOO_LONG", "Un message fait au plus " + MAX_BODY + " caractères.");
+        if (text == null && message.getFileId() == null && message.getResourceId() == null) throw ApiException.invalid("body", "EMPTY", "error.chat.empty");
+        if (text != null && text.length() > MAX_BODY) throw ApiException.invalid("body", "TOO_LONG", "error.chat.tooLong", "max", MAX_BODY);
         message.edit(text, clock.instant());
         messages.flush();
         publishAfterCommit(audienceOf(channel), current, "chat.message.updated",
@@ -262,7 +263,7 @@ public class ChatService {
         Message message = messages.findById(messageId).orElseThrow(ApiException::notFound);
         Channel channel = accessible(current, message.getChannelId());
         if (!message.getAuthorMemberId().equals(current.memberId()) && !current.is(MemberRole.ADMIN)) {
-            throw ApiException.forbidden("Seuls son auteur et l'admin suppriment un message.");
+            throw ApiException.forbidden("error.chat.deleteRights");
         }
         if (message.isDeleted()) return;
         message.delete(clock.instant());
@@ -374,7 +375,7 @@ public class ChatService {
 
     private void checkShareable(CurrentMember current, UUID resourceId) {
         if (!resourceService.visibleTo(current, resourceId)) {
-            throw ApiException.invalid("resourceId", "UNKNOWN_RESOURCE", "Cette ressource est introuvable.");
+            throw ApiException.invalid("resourceId", "UNKNOWN_RESOURCE", "error.resource.missing");
         }
     }
 
@@ -404,18 +405,18 @@ public class ChatService {
             switch (c.getKind()) {
                 case COHORT -> {
                     Cohort cohort = cohortsById.get(c.getCohortId());
-                    title = cohort == null ? "Cohorte" : cohort.getName();
-                    subtitle = "Toute la cohorte et ses coachs";
+                    title = cohort == null ? Messages.t("messaging.channel.cohort") : cohort.getName();
+                    subtitle = Messages.t("messaging.channel.cohortAudience");
                 }
                 case PROJECT -> {
                     Project project = projectsById.get(c.getProjectId());
-                    title = project == null ? "Projet" : project.getName();
-                    subtitle = "L'équipe du projet et ses coachs";
+                    title = project == null ? Messages.t("messaging.channel.project") : project.getName();
+                    subtitle = Messages.t("messaging.channel.projectAudience");
                 }
                 case TOPIC -> {
                     title = c.getName();
                     Cohort cohort = c.getCohortId() == null ? null : cohortsById.get(c.getCohortId());
-                    subtitle = c.getDescription() != null ? c.getDescription() : cohort != null ? cohort.getName() : "Toute la structure";
+                    subtitle = c.getDescription() != null ? c.getDescription() : cohort != null ? cohort.getName() : Messages.t("messaging.channel.organizationAudience");
                 }
                 default -> {
                     UUID otherId = c.participantIds().stream().filter(id -> !id.equals(current.memberId())).findFirst().orElse(current.memberId());

@@ -87,10 +87,10 @@ public class OrganizationService {
         try {
             ZoneId.of(timezone);
         } catch (DateTimeException e) {
-            throw ApiException.invalid("timezone", "INVALID_TIMEZONE", "Fuseau horaire inconnu.");
+            throw ApiException.invalid("timezone", "INVALID_TIMEZONE", "error.timezone");
         }
         if (update.name() != null && update.name().isBlank()) {
-            throw ApiException.invalid("name", "REQUIRED", "Indiquez le nom de la structure.");
+            throw ApiException.invalid("name", "REQUIRED", "error.organization.name");
         }
         organization.updateProfile(
                 update.name() == null ? organization.getName() : update.name(),
@@ -110,16 +110,16 @@ public class OrganizationService {
         int review = update.reviewDelayDays() == null ? organization.getReviewDelayDays() : update.reviewDelayDays();
         if (stalled < Organization.STALLED_MIN || stalled > Organization.STALLED_MAX) {
             throw ApiException.invalid("stalledThresholdDays", "RANGE",
-                    "Le seuil de blocage doit être compris entre " + Organization.STALLED_MIN + " et " + Organization.STALLED_MAX + " jours.");
+                    "error.organization.stalledRange", "min", Organization.STALLED_MIN, "max", Organization.STALLED_MAX);
         }
         if (review < Organization.REVIEW_MIN || review > Organization.REVIEW_MAX) {
             throw ApiException.invalid("reviewDelayDays", "RANGE",
-                    "Le délai de retour doit être compris entre " + Organization.REVIEW_MIN + " et " + Organization.REVIEW_MAX + " jours.");
+                    "error.organization.reviewRange", "min", Organization.REVIEW_MIN, "max", Organization.REVIEW_MAX);
         }
         organization.updateThresholds(stalled, review);
         if (update.defaultLocale() != null) {
             String language = Languages.normalize(update.defaultLocale());
-            if (language == null) throw ApiException.invalid("defaultLocale", "UNSUPPORTED", "Langue non prise en charge.");
+            if (language == null) throw ApiException.invalid("defaultLocale", "UNSUPPORTED", "error.language");
             organization.setDefaultLocale(language);
         }
         return organization;
@@ -131,9 +131,9 @@ public class OrganizationService {
         Organization organization = current();
         StoredFile file = files.claim(current, fileId);
         if (!LOGO_TYPES.contains(file.getContentType())) {
-            throw ApiException.invalid("fileId", "IMAGE", "Le logo doit être une image PNG, JPEG ou WebP.");
+            throw ApiException.invalid("fileId", "IMAGE", "error.organization.logoType");
         }
-        if (file.getSizeBytes() > MAX_LOGO_BYTES) throw ApiException.invalid("fileId", "SIZE", "Le logo ne doit pas dépasser 2 Mo.");
+        if (file.getSizeBytes() > MAX_LOGO_BYTES) throw ApiException.invalid("fileId", "SIZE", "error.organization.logoSize");
         organization.setLogo(file.getId());
         organizations.flush();
         return organization;
@@ -168,7 +168,7 @@ public class OrganizationService {
         try {
             return Organization.Type.valueOf(value);
         } catch (IllegalArgumentException e) {
-            throw ApiException.invalid("type", "UNKNOWN_TYPE", "Type de structure inconnu.");
+            throw ApiException.invalid("type", "UNKNOWN_TYPE", "error.organization.type");
         }
     }
 
@@ -176,7 +176,7 @@ public class OrganizationService {
         if (year == 0) return null;
         int now = Year.now(clock).getValue();
         if (year < 1900 || year > now) {
-            throw ApiException.invalid("foundedYear", "RANGE", "L'année de création doit être comprise entre 1900 et " + now + ".");
+            throw ApiException.invalid("foundedYear", "RANGE", "error.organization.foundedYear", "max", now);
         }
         return year;
     }

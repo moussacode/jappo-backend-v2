@@ -14,29 +14,38 @@ import sn.jappo.shared.export.Xlsx;
 
 import java.text.Normalizer;
 import java.time.LocalDate;
-import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
+import sn.jappo.shared.i18n.Messages;
+import sn.jappo.shared.i18n.Moment;
+import sn.jappo.shared.i18n.Languages;
 
 /**
  * Mise en forme d'un rapport : classeur Excel (Synthèse, Projets, Séances, Étapes) ou CSV (la
- * liste des projets, celle qu'on retravaille le plus). Libellés en français, prêts à transmettre.
+ * liste des projets, celle qu'on retravaille le plus). Libellés dans la langue de la personne, prêts à transmettre.
  */
 public final class ReportExport {
 
-    private static final DateTimeFormatter STAMP = DateTimeFormatter.ofPattern("d MMMM yyyy 'à' HH'h'mm", Locale.FRENCH);
-    private static final DateTimeFormatter DAY = DateTimeFormatter.ofPattern("d MMMM yyyy", Locale.FRENCH);
-    private static final DateTimeFormatter TIME = DateTimeFormatter.ofPattern("HH'h'mm");
+    private static List<Column> projectColumns() {
+        return List.of(
+            new Column("report.export.col.cohort", 18), new Column("report.export.col.project", 26), new Column("report.export.col.holders", 30), new Column("report.export.col.sector", 18),
+            new Column("report.export.col.city", 14), new Column("report.export.col.status", 14), new Column("report.export.col.startedOn", 12), new Column("report.export.col.endedOn", 12),
+            new Column("report.export.col.outcomeReason", 28), new Column("report.export.col.progress", 12), new Column("report.export.col.done", 16),
+            new Column("report.export.col.required", 17), new Column("report.export.col.currentStep", 24), new Column("report.export.col.late", 18),
+            new Column("report.export.col.deliverablesExpected", 18), new Column("report.export.col.deliverablesSubmitted", 16), new Column("report.export.col.deliverablesApproved", 16),
+            new Column("report.export.col.meetingsInvited", 16), new Column("report.export.col.meetingsAttended", 17)).stream().map(ReportExport::col).toList();
+    }
 
-    private static final List<Column> PROJECT_COLUMNS = List.of(
-            new Column("Cohorte", 18), new Column("Projet", 26), new Column("Porteurs", 30), new Column("Secteur", 18),
-            new Column("Ville", 14), new Column("Statut", 14), new Column("Entrée", 12), new Column("Sortie", 12),
-            new Column("Motif de sortie", 28), new Column("Avancement", 12), new Column("Activités faites", 16),
-            new Column("Activités requises", 17), new Column("Étape en cours", 24), new Column("Activités en retard", 18),
-            new Column("Livrables attendus", 18), new Column("Livrables rendus", 16), new Column("Livrables validés", 16),
-            new Column("Séances (invité)", 16), new Column("Séances (présent)", 17));
+    /** En-tête de colonne : sa clé, rendue dans la langue de la requête. */
+    private static Column col(Column c) {
+        return c.title().isEmpty() ? c : new Column(Messages.t(c.title()), c.width());
+    }
+
+    private static List<Column> cols(Column... columns) {
+        return Arrays.stream(columns).map(ReportExport::col).toList();
+    }
 
     private ReportExport() {
     }
@@ -50,13 +59,13 @@ public final class ReportExport {
         List<Xlsx.Sheet> sheets = new ArrayList<>();
         if (narrative != null && !narrative.isBlank()) {
             List<List<Object>> rows = new ArrayList<>();
-            rows.add(List.of(new Xlsx.Bold("Synthèse · " + r.title())));
+            rows.add(List.of(new Xlsx.Bold(Messages.t("report.export.narrativeTitle", "title", r.title()))));
             rows.add(List.of());
             for (String paragraph : narrative.strip().split("\\n\\s*\\n")) {
                 rows.add(List.of(new Xlsx.Paragraph(paragraph.strip().replaceAll("\\s*\\n\\s*", " "))));
                 rows.add(List.of());
             }
-            sheets.add(new Xlsx.Sheet("Synthèse rédigée", List.of(new Column("", 110)), rows, false));
+            sheets.add(new Xlsx.Sheet(Messages.t("report.export.sheet.narrative"), List.of(new Column("", 110)), rows, false));
         }
         sheets.addAll(sheets(r));
         return Xlsx.write(sheets);
@@ -64,72 +73,74 @@ public final class ReportExport {
 
     private static List<Xlsx.Sheet> sheets(Report r) {
         return List.of(
-                new Xlsx.Sheet("Synthèse", List.of(new Column("", 42), new Column("", 48)), summaryRows(r), false),
-                new Xlsx.Sheet("Projets", PROJECT_COLUMNS, r.projects().stream().map(ReportExport::projectRow).toList()),
-                new Xlsx.Sheet("Séances", List.of(new Column("Cohorte", 18), new Column("Date", 12), new Column("Heure", 8),
-                        new Column("Séance", 32), new Column("Format", 12), new Column("Durée (min)", 12), new Column("Projet", 22),
-                        new Column("Animée par", 22), new Column("Attendus", 10), new Column("Présents", 10), new Column("Présence", 10)),
+                new Xlsx.Sheet(Messages.t("report.export.sheet.summary"), List.of(new Column("", 42), new Column("", 48)), summaryRows(r), false),
+                new Xlsx.Sheet(Messages.t("report.export.sheet.projects"), projectColumns(), r.projects().stream().map(ReportExport::projectRow).toList()),
+                new Xlsx.Sheet(Messages.t("report.export.sheet.meetings"), cols(new Column("report.export.col.cohort", 18), new Column("report.export.col.date", 12), new Column("report.export.col.time", 8),
+                        new Column("report.export.col.meeting", 32), new Column("report.export.col.format", 12), new Column("report.export.col.duration", 12), new Column("report.export.col.project", 22),
+                        new Column("report.export.col.host", 22), new Column("report.export.expected", 10), new Column("report.export.col.present", 10), new Column("report.export.col.attendance", 10)),
                         r.meetings().stream().map(m -> meetingRow(r, m)).toList()),
-                new Xlsx.Sheet("Étapes", List.of(new Column("Étape", 32), new Column("Projets en cours à cette étape", 28),
-                        new Column("Projets qui l'ont franchie", 26)),
+                new Xlsx.Sheet(Messages.t("report.export.sheet.steps"), cols(new Column("report.export.col.step", 32), new Column("report.export.col.stepCurrent", 28),
+                        new Column("report.export.col.stepPassed", 26)),
                         r.steps().stream().map(ReportExport::stepRow).toList()));
     }
 
     public static byte[] csv(Report r) {
-        return Csv.write(PROJECT_COLUMNS.stream().map(Column::title).toList(), r.projects().stream().map(ReportExport::projectRow).toList());
+        return Csv.write(projectColumns().stream().map(Column::title).toList(), r.projects().stream().map(ReportExport::projectRow).toList());
     }
 
     /** « rapport-cohorte-2026-b-2026-11-30 » : sans accents ni espaces. */
     public static String fileName(Report r, LocalDate today, String extension) {
         String slug = Normalizer.normalize(r.title(), Normalizer.Form.NFD).replaceAll("\\p{M}", "")
                 .toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9]+", "-").replaceAll("(^-|-$)", "");
-        return "rapport-" + (slug.isEmpty() ? "jappo" : slug) + "-" + today + "." + extension;
+        return Messages.t("report.export.fileName") + "-" + (slug.isEmpty() ? "jappo" : slug) + "-" + today + "." + extension;
     }
 
     private static List<List<Object>> summaryRows(Report r) {
         Summary s = r.summary();
         List<List<Object>> rows = new ArrayList<>();
-        rows.add(row("Rapport", new Xlsx.Bold(r.title())));
-        rows.add(row("Programme", r.program().getTitle()));
-        rows.add(row("Cohortes", String.join(", ", r.cohorts().stream().map(c -> c.getName()).toList())));
-        rows.add(row("Coachs", String.join(", ", r.facilitators().values().stream().flatMap(List::stream).distinct().toList())));
-        rows.add(row("Période", "Du " + DAY.format(r.periodStart()) + " au " + DAY.format(r.periodEnd())));
-        rows.add(row("Établi le", STAMP.format(r.generatedAt().atZone(r.zone()))));
+        rows.add(row("report.export.report", new Xlsx.Bold(r.title())));
+        rows.add(row("report.export.program", r.program().getTitle()));
+        rows.add(row("report.export.cohorts", String.join(", ", r.cohorts().stream().map(c -> c.getName()).toList())));
+        rows.add(row("report.export.coaches", String.join(", ", r.facilitators().values().stream().flatMap(List::stream).distinct().toList())));
+        String lang = Languages.current();
+        rows.add(row("report.export.period", Messages.t("report.export.periodRange",
+                "start", Moment.of(r.periodStart(), "long"), "end", Moment.of(r.periodEnd(), "long"))));
+        rows.add(row("report.export.generatedAt", Messages.date(lang, r.generatedAt(), r.zone(), "stamp")));
         rows.add(List.of());
-        rows.add(List.of(new Xlsx.Bold("Projets")));
-        rows.add(row("Projets suivis", s.projects()));
-        rows.add(row("En cours", s.inProgress()));
-        rows.add(row("Terminés", s.completed()));
-        rows.add(row("Terminés et promus au programme suivant", s.promoted()));
-        rows.add(row("À revoir", s.onHold()));
-        rows.add(row("Abandonnés", s.dropped()));
-        rows.add(row("Avancement moyen des projets en cours", s.averageProgress() == null ? null : new Percent(s.averageProgress())));
-        rows.add(row("Projets en cours avec du retard", s.lateProjects()));
+        rows.add(List.of(new Xlsx.Bold(Messages.t("report.export.sheet.projects"))));
+        rows.add(row("report.export.projectsFollowed", s.projects()));
+        rows.add(row("status.enrollment.inProgress", s.inProgress()));
+        rows.add(row("report.export.completedCount", s.completed()));
+        rows.add(row("report.export.promotedCount", s.promoted()));
+        rows.add(row("status.enrollment.onHold", s.onHold()));
+        rows.add(row("report.export.droppedCount", s.dropped()));
+        rows.add(row("report.export.averageProgress", s.averageProgress() == null ? null : new Percent(s.averageProgress())));
+        rows.add(row("report.export.lateProjects", s.lateProjects()));
         rows.add(List.of());
-        rows.add(List.of(new Xlsx.Bold("Livrables")));
-        rows.add(row("Attendus", s.deliverablesExpected()));
-        rows.add(row("Rendus", s.deliverablesSubmitted()));
-        rows.add(row("Validés", s.deliverablesApproved()));
+        rows.add(List.of(new Xlsx.Bold(Messages.t("report.export.deliverables"))));
+        rows.add(row("report.export.expected", s.deliverablesExpected()));
+        rows.add(row("report.export.submitted", s.deliverablesSubmitted()));
+        rows.add(row("report.export.approved", s.deliverablesApproved()));
         rows.add(List.of());
-        rows.add(List.of(new Xlsx.Bold("Séances")));
-        rows.add(row("Séances tenues", s.meetingsHeld()));
-        rows.add(row("Heures d'accompagnement collectif", s.meetingHours()));
-        rows.add(row("Taux de présence", s.attendanceRate() == null ? null : new Percent(s.attendanceRate())));
+        rows.add(List.of(new Xlsx.Bold(Messages.t("report.export.sheet.meetings"))));
+        rows.add(row("report.export.meetingsHeld", s.meetingsHeld()));
+        rows.add(row("report.export.meetingHours", s.meetingHours()));
+        rows.add(row("report.export.attendanceRate", s.attendanceRate() == null ? null : new Percent(s.attendanceRate())));
         return rows;
     }
 
     private static List<Object> projectRow(ProjectRow p) {
-        return Arrays.asList(p.cohortName(), p.projectName(), String.join(", ", p.holders()), p.sector(), p.city(), status(p.status()),
+        return Arrays.asList(p.cohortName(), p.projectName(), String.join(", ", p.holders()), p.sector(), p.city(), status(Languages.current(), p.status()),
                 p.startedOn(), p.endedOn(), p.outcomeReason(), new Percent(p.progress()), p.done(), p.required(),
-                p.currentStep() == null ? (p.status() == Enrollment.Status.IN_PROGRESS ? "Parcours terminé" : null) : p.currentStep(),
+                p.currentStep() == null ? (p.status() == Enrollment.Status.IN_PROGRESS ? Messages.t("report.export.journeyFinished") : null) : p.currentStep(),
                 p.lateActivities(), p.deliverablesExpected(), p.deliverablesSubmitted(), p.deliverablesApproved(),
                 p.meetingsInvited(), p.meetingsAttended());
     }
 
     private static List<Object> meetingRow(Report r, MeetingRow m) {
         var at = m.startsAt().atZone(r.zone());
-        return Arrays.asList(m.cohortName(), at.toLocalDate(), TIME.format(at), m.title(),
-                m.mode() == Meeting.Mode.ONLINE ? "En visio" : "En présentiel", m.durationMinutes(), m.projectName(), m.host(),
+        return Arrays.asList(m.cohortName(), at.toLocalDate(), Messages.date(Languages.current(), at, "time"), m.title(),
+                Messages.t(m.mode() == Meeting.Mode.ONLINE ? "report.export.online" : "report.export.inPerson"), m.durationMinutes(), m.projectName(), m.host(),
                 m.invited(), m.present(), m.attendanceRate() == null ? null : new Percent(m.attendanceRate()));
     }
 
@@ -137,17 +148,18 @@ public final class ReportExport {
         return Arrays.asList(s.title(), s.current(), s.passed());
     }
 
+    /** Ligne de la synthèse : libellé (clé) et valeur. */
     private static List<Object> row(String label, Object value) {
-        return Arrays.asList(label, value);
+        return Arrays.asList(Messages.t(label), value);
     }
 
-    static String status(Enrollment.Status status) {
-        return switch (status) {
-            case IN_PROGRESS -> "En cours";
-            case COMPLETED -> "Terminé";
-            case PROMOTED -> "Terminé · promu";
-            case ON_HOLD -> "À revoir";
-            case DROPPED -> "Abandonné";
-        };
+    static String status(String language, Enrollment.Status status) {
+        return Messages.in(language, switch (status) {
+            case IN_PROGRESS -> "status.enrollment.inProgress";
+            case COMPLETED -> "status.enrollment.completed";
+            case PROMOTED -> "report.export.promoted";
+            case ON_HOLD -> "status.enrollment.onHold";
+            case DROPPED -> "status.enrollment.dropped";
+        });
     }
 }

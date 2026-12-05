@@ -12,6 +12,7 @@ import java.time.format.DateTimeFormatter;
 import java.util.List;
 import java.util.Locale;
 import java.util.function.Consumer;
+import sn.jappo.shared.i18n.Languages;
 
 /**
  * La synthèse rédigée d'un rapport, pour un bailleur (docs/api.md, § 8.14) : quelques paragraphes
@@ -35,7 +36,7 @@ public class ReportNarrative {
               ni de région qui ne figure pas dans les données.
             - Pour la suite, ne présente aucune action comme décidée ou programmée si elle n'est pas
               dans les données : formule des pistes (« il conviendra de… », « l'accent pourra être mis sur… »).
-            - Ton professionnel, factuel et positif sans exagération ; en français ; à la troisième
+            - Ton professionnel, factuel et positif sans exagération ; dans la langue demandée ci-dessous ; à la troisième
               personne (« la cohorte », « les porteurs de projet »).
             - 4 à 6 paragraphes courts, dans cet ordre : périmètre et période ; résultats des projets
               (nombre, issues, avancement) ; livrables ; accompagnement collectif (séances, heures,
@@ -52,8 +53,9 @@ public class ReportNarrative {
     }
 
     /** Rédige la synthèse ; le texte arrive au fil de l'eau. Hors transaction : le rapport est déjà calculé. */
-    public String write(Report report, Consumer<String> onDelta) {
-        return llm.stream(List.of(new LlmClient.Message("system", PROMPT), new LlmClient.Message("user", data(report))), 0.3, onDelta)
+    public String write(Report report, String language, Consumer<String> onDelta) {
+        String prompt = PROMPT + "\nLANGUE : rédige toute la synthèse en " + Languages.name(language) + " (titres de paragraphe compris).\n";
+        return llm.stream(List.of(new LlmClient.Message("system", prompt), new LlmClient.Message("user", data(report))), 0.3, onDelta)
                 .replaceAll("(?s)<think>.*?</think>", "").replace("**", "").strip();
     }
 
@@ -81,7 +83,7 @@ public class ReportNarrative {
             b.append("- ").append(p.projectName());
             b.append(" (secteur ").append(p.sector() == null ? "non renseigné" : p.sector())
                     .append(", ville ").append(p.city() == null ? "non renseignée" : p.city()).append(')');
-            b.append(" : ").append(ReportExport.status(p.status())).append(", avancement ").append(p.progress()).append(" %");
+            b.append(" : ").append(ReportExport.status(Languages.DEFAULT, p.status())).append(", avancement ").append(p.progress()).append(" %");
             if (p.currentStep() != null) b.append(", étape « ").append(p.currentStep()).append(" »");
             b.append(", livrables validés ").append(p.deliverablesApproved()).append('/').append(p.deliverablesExpected());
             if (p.meetingsInvited() > 0) b.append(", présent à ").append(p.meetingsAttended()).append(" séance(s) sur ").append(p.meetingsInvited());

@@ -28,21 +28,21 @@ public class PasswordPolicy {
     public void check(String password, String email) {
         if (password == null || password.length() < MIN_LENGTH) {
             throw ApiException.invalid("password", "PASSWORD_TOO_SHORT",
-                    "Le mot de passe doit contenir au moins " + MIN_LENGTH + " caractères.");
+                    "error.password.tooShort", "min", MIN_LENGTH);
         }
         if (password.length() > MAX_LENGTH) {
             throw ApiException.invalid("password", "PASSWORD_TOO_LONG",
-                    "Le mot de passe ne doit pas dépasser " + MAX_LENGTH + " caractères.");
+                    "error.password.tooLong", "max", MAX_LENGTH);
         }
         String lower = password.toLowerCase(Locale.ROOT);
         if (COMMON.contains(lower)) {
             throw ApiException.invalid("password", "PASSWORD_TOO_COMMON",
-                    "Ce mot de passe est trop courant. Choisissez-en un autre.");
+                    "error.password.common");
         }
         String localPart = email == null ? "" : email.toLowerCase(Locale.ROOT).split("@")[0];
         if (localPart.length() >= 4 && lower.contains(localPart)) {
             throw ApiException.invalid("password", "PASSWORD_CONTAINS_EMAIL",
-                    "Le mot de passe ne doit pas contenir votre adresse email.");
+                    "error.password.containsEmail");
         }
     }
 }

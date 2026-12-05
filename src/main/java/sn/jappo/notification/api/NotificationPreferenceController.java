@@ -52,7 +52,7 @@ public class NotificationPreferenceController {
     @PutMapping
     public Items<PreferenceResponse> update(@Valid @RequestBody UpdateRequest request) {
         List<NotificationService.Preference> changes = request.items().stream().map(c -> new NotificationService.Preference(
-                NotificationType.fromCode(c.type()).orElseThrow(() -> ApiException.invalid("type", "UNKNOWN", "Type de notification inconnu.")),
+                NotificationType.fromCode(c.type()).orElseThrow(() -> ApiException.invalid("type", "UNKNOWN", "error.notification.type")),
                 c.inApp(), c.email())).toList();
         return respond(service.updatePreferences(CurrentUser.require().id(), changes));
     }

@@ -21,6 +21,9 @@ import sn.jappo.organization.domain.Member;
 import sn.jappo.organization.domain.OrganizationRepositories.MemberRepository;
 import sn.jappo.realtime.RealtimePublisher;
 import sn.jappo.shared.error.ApiException;
+import sn.jappo.shared.i18n.Languages;
+import sn.jappo.shared.i18n.Moment;
+import sn.jappo.shared.i18n.Text;
 import sn.jappo.shared.security.CurrentMember;
 import sn.jappo.shared.security.MemberRole;
 import tools.jackson.databind.json.JsonMapper;
@@ -87,37 +90,39 @@ public class NotificationService {
 
     @EventListener
     public void on(DeliverableEvent e) {
-        String actor = name(e.actorMemberId());
-        String activity = "« " + e.activityTitle() + " »";
+        Object actor = name(e.actorMemberId());
+        String activity = e.activityTitle();
         NotificationType type;
-        String title;
+        Text title;
         Set<UUID> recipients = new HashSet<>();
         switch (e.kind()) {
             case SUBMITTED -> {
                 type = NotificationType.DELIVERABLE_SUBMITTED;
-                title = e.projectName() + " a rendu " + activity + (e.versionNumber() != null && e.versionNumber() > 1 ? " (version " + e.versionNumber() + ")" : "");
+                title = e.versionNumber() != null && e.versionNumber() > 1
+                        ? Text.of("notify.deliverable.submittedVersion", "project", e.projectName(), "activity", activity, "version", e.versionNumber())
+                        : Text.of("notify.deliverable.submitted", "project", e.projectName(), "activity", activity);
                 recipients.addAll(e.facilitatorIds());
                 // Sans coach, ce sont les admins qui relisent.
                 if (recipients.isEmpty()) members.findAllByRoleAndRemovedAtIsNull(MemberRole.ADMIN).forEach(m -> recipients.add(m.getId()));
             }
             case CHANGES_REQUESTED -> {
                 type = NotificationType.DELIVERABLE_CHANGES_REQUESTED;
-                title = actor + " demande une correction sur " + activity;
+                title = Text.of("notify.deliverable.changesRequested", "actor", actor, "activity", activity);
                 recipients.addAll(e.holderIds());
             }
             case APPROVED -> {
                 type = NotificationType.DELIVERABLE_APPROVED;
-                title = actor + " a validé " + activity;
+                title = Text.of("notify.deliverable.approved", "actor", actor, "activity", activity);
                 recipients.addAll(e.holderIds());
             }
             case REOPENED -> {
                 type = NotificationType.DELIVERABLE_REOPENED;
-                title = actor + " a rouvert " + activity;
+                title = Text.of("notify.deliverable.reopened", "actor", actor, "activity", activity);
                 recipients.addAll(e.holderIds());
             }
             default -> {
                 type = NotificationType.DELIVERABLE_COMMENT;
-                title = actor + " a écrit à propos de " + activity;
+                title = Text.of("notify.deliverable.comment", "actor", actor, "activity", activity);
                 recipients.addAll(e.holderIds());
                 recipients.addAll(e.facilitatorIds());
                 recipients.addAll(e.threadMemberIds());
@@ -125,11 +130,13 @@ public class NotificationService {
         }
         recipients.remove(e.actorMemberId());
         String excerpt = excerpt(e.excerpt());
+        Object text = excerpt;
         if (e.correctionDueDate() != null) {
-            excerpt = (excerpt == null ? "" : excerpt + " ") + "(correction attendue le " + e.correctionDueDate().getDayOfMonth() + "/"
-                    + String.format("%02d", e.correctionDueDate().getMonthValue()) + ")";
+            Moment due = Moment.of(e.correctionDueDate(), "short");
+            text = excerpt == null ? Text.of("notify.deliverable.correctionDue", "date", due)
+                    : Text.of("notify.deliverable.excerptCorrectionDue", "excerpt", excerpt, "date", due);
         }
-        String text = excerpt;
+        Object shown = text;
         notify(e.organizationId(), recipients, type, memberId -> {
             boolean holder = e.holderIds().contains(memberId);
             Map<String, Object> query = new LinkedHashMap<>();
@@ -142,16 +149,16 @@ public class NotificationService {
             }
             query.put("participation", e.enrollmentId().toString());
             query.put("livrable", e.activityId().toString());
-            return payload(title, text, actor, e.projectName(), path, query,
+            return payload(title, shown, actor, e.projectName(), path, query,
                     Map.of("enrollmentId", e.enrollmentId().toString(), "activityId", e.activityId().toString()));
         });
     }
 
     @EventListener
     public void on(CohortActivityEvent e) {
-        String actor = name(e.actorMemberId());
-        String title = actor + " a ajouté « " + e.activityTitle() + " » à votre parcours";
-        String text = e.projectName() == null ? null : "Pour " + e.projectName() + " seulement.";
+        Object actor = name(e.actorMemberId());
+        Text title = Text.of("notify.activity.added", "actor", actor, "activity", e.activityTitle());
+        Text text = e.projectName() == null ? null : Text.of("notify.activity.forProject", "project", e.projectName());
         Set<UUID> recipients = new HashSet<>(e.holderIds());
         recipients.remove(e.actorMemberId());
         notify(e.organizationId(), recipients, NotificationType.ACTIVITY_ADDED,
@@ -162,46 +169,42 @@ public class NotificationService {
     @EventListener
     public void on(InvitationAcceptedEvent e) {
         String who = (e.firstName() + " " + e.lastName()).strip();
-        String role = switch (e.role()) {
-            case ADMIN -> "admin";
-            case FACILITATOR -> "coach";
-            case PARTICIPANT -> "entrepreneur";
-        };
         String path = e.cohortId() == null ? "parametres"
                 : cohorts.findById(e.cohortId()).map(c -> "programmes/" + c.getProgramId() + "/cohortes/" + c.getId()).orElse("accueil");
         if (e.projectId() != null) {
             notify(e.organizationId(), Set.of(e.invitedByMemberId()), NotificationType.INVITATION_ACCEPTED,
-                    memberId -> payload(who + " a rejoint votre projet", "Vous portez maintenant le projet à plusieurs.", who, null,
-                            "parcours", Map.of("fiche", e.projectId().toString()), Map.of()));
+                    memberId -> payload(Text.of("notify.invitation.joinedProject", "name", who), Text.of("notify.invitation.sharedProject"),
+                            who, null, "parcours", Map.of("fiche", e.projectId().toString()), Map.of()));
             return;
         }
+        Text text = Text.of("notify.invitation.acceptedAs", "role", e.role().label());
         notify(e.organizationId(), Set.of(e.invitedByMemberId()), NotificationType.INVITATION_ACCEPTED,
-                memberId -> payload(who + " a rejoint la structure", "Invitation acceptée, en tant que " + role + ".", who, null,
+                memberId -> payload(Text.of("notify.invitation.joinedOrganization", "name", who), text, who, null,
                         path, Map.of(), Map.of()));
     }
 
     @EventListener
     public void on(MeetingEvent e) {
-        String actor = name(e.actorMemberId());
-        String where = e.online() ? "En visio" : "À " + e.location();
+        Object actor = name(e.actorMemberId());
+        Text where = e.online() ? Text.of("notify.meeting.online") : Text.of("notify.meeting.at", "location", e.location());
         NotificationType type;
-        String title;
+        Text title;
         switch (e.kind()) {
             case SCHEDULED -> {
                 type = NotificationType.MEETING_SCHEDULED;
-                title = actor + " vous invite à « " + e.title() + " »";
+                title = Text.of("notify.meeting.scheduled", "actor", actor, "title", e.title());
             }
             case UPDATED -> {
                 type = NotificationType.MEETING_UPDATED;
-                title = "« " + e.title() + " » change d'horaire ou de lieu";
+                title = Text.of("notify.meeting.updated", "title", e.title());
             }
             default -> {
                 type = NotificationType.MEETING_CANCELLED;
-                title = actor + " a annulé « " + e.title() + " »";
+                title = Text.of("notify.meeting.cancelled", "actor", actor, "title", e.title());
             }
         }
         // La date d'abord : c'est ce qu'on cherche en lisant
-        String text = capitalize(e.when()) + " · " + where;
+        Text text = Text.of("notify.meeting.summary", "when", e.when(), "where", where);
         notify(e.organizationId(), e.recipientIds(), type, memberId -> payload(title, text, actor, null,
                 e.entrepreneurIds().contains(memberId) ? "parcours" : "accueil",
                 Map.of("seance", e.meetingId().toString()), Map.of("meetingId", e.meetingId().toString())));
@@ -218,7 +221,7 @@ public class NotificationService {
                 ? notifications.findAllByRecipientMemberIdOrderByCreatedAtDesc(current.memberId(), Limit.of(size + 1))
                 : notifications.findAllByRecipientMemberIdAndCreatedAtBeforeOrderByCreatedAtDesc(current.memberId(), before, Limit.of(size + 1));
         boolean more = found.size() > size;
-        List<View> views = found.stream().limit(size).map(n -> new View(n, read(n.getPayload()))).toList();
+        List<View> views = found.stream().limit(size).map(n -> new View(n, localized(read(n.getPayload()), Languages.current()))).toList();
         return new Page(views, notifications.countByRecipientMemberIdAndReadAtIsNull(current.memberId()), more);
     }
 
@@ -309,15 +312,33 @@ public class NotificationService {
         }
     }
 
-    private static Map<String, Object> payload(String title, String excerpt, String actor, String project, String path,
+    /** Titre et extrait sont rangés comme textes à traduire ({@link Text#toMap()}) : chacun les lit dans sa langue. */
+    private static Map<String, Object> payload(Text title, Object excerpt, Object actor, String project, String path,
                                                Map<String, Object> query, Map<String, Object> subject) {
         Map<String, Object> p = new LinkedHashMap<>();
-        p.put("title", title);
-        if (excerpt != null && !excerpt.isBlank()) p.put("excerpt", excerpt);
-        if (actor != null) p.put("actor", actor);
+        p.put("title", title.toMap());
+        if (excerpt instanceof Text t) p.put("excerpt", t.toMap());
+        else if (excerpt instanceof String s && !s.isBlank()) p.put("excerpt", s);
+        if (actor instanceof String name) p.put("actor", name);
         if (project != null) p.put("project", project);
         p.put("link", Map.of("path", path, "query", query));
         if (!subject.isEmpty()) p.put("subject", subject);
+        return p;
+    }
+
+    /**
+     * Contenu prêt à lire dans une langue : titre et extrait rédigés. Les anciennes notifications,
+     * rangées déjà rédigées en français, restent lisibles telles quelles. Un extrait rédigé par JAPPO
+     * (pas une citation) commence par une majuscule, même s'il s'ouvre sur une date.
+     */
+    static Map<String, Object> localized(Map<String, Object> payload, String language) {
+        Map<String, Object> p = new LinkedHashMap<>(payload);
+        p.put("title", Text.render(payload.get("title"), language));
+        Object excerpt = payload.get("excerpt");
+        if (excerpt != null) {
+            String text = Text.render(excerpt, language);
+            p.put("excerpt", excerpt instanceof Map<?, ?> ? capitalize(text) : text);
+        }
         return p;
     }
 
@@ -326,9 +347,10 @@ public class NotificationService {
         return JSON.readValue(payload, Map.class);
     }
 
-    private String name(UUID memberId) {
+    /** Nom de la personne, ou « Quelqu'un » (à traduire) si elle est introuvable. */
+    private Object name(UUID memberId) {
         People.Person p = people.of(Set.of(memberId)).get(memberId);
-        return p == null ? "Quelqu'un" : (p.firstName() + " " + p.lastName()).strip();
+        return p == null ? Text.of("notify.someone") : (p.firstName() + " " + p.lastName()).strip();
     }
 
     private static String capitalize(String text) {

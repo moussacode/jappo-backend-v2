@@ -13,7 +13,8 @@ import java.io.IOException;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.regex.Matcher;
-import java.util.regex.Pattern;
+import java.util.regex.Pattern;
+import sn.jappo.shared.i18n.Messages;
 
 /**
  * Pour toute route /api/v1/orgs/{orgId}/… : vérifie que la personne connectée est un membre
@@ -54,7 +55,7 @@ public class OrganizationContextFilter extends OncePerRequestFilter {
         try {
             orgId = UUID.fromString(matcher.group(1));
         } catch (IllegalArgumentException e) {
-            problems.write(response, HttpStatus.NOT_FOUND, "NOT_FOUND", "Cet élément est introuvable.");
+            problems.write(response, HttpStatus.NOT_FOUND, "NOT_FOUND", Messages.t("error.notFound"));
             return;
         }
 
@@ -62,12 +63,12 @@ public class OrganizationContextFilter extends OncePerRequestFilter {
         try {
             Optional<CurrentMember> member = access.activeMember(user.get().id(), orgId);
             if (member.isEmpty()) {
-                problems.write(response, HttpStatus.NOT_FOUND, "NOT_FOUND", "Cet élément est introuvable.");
+                problems.write(response, HttpStatus.NOT_FOUND, "NOT_FOUND", Messages.t("error.notFound"));
                 return;
             }
             if (access.isUnavailable(orgId)) {
                 problems.write(response, HttpStatus.FORBIDDEN, "ORGANIZATION_SUSPENDED",
-                        "Cette structure est suspendue. Contactez l'équipe JAPPO.");
+                        Messages.t("error.suspended"));
                 return;
             }
             request.setAttribute(CurrentMember.ATTRIBUTE, member.get());

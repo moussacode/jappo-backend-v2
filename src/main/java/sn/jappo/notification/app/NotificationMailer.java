@@ -16,6 +16,9 @@ import sn.jappo.organization.domain.Organization;
 import sn.jappo.organization.domain.OrganizationRepositories.MemberRepository;
 import sn.jappo.organization.domain.OrganizationRepositories.OrganizationRepository;
 import sn.jappo.shared.config.AppProperties;
+import sn.jappo.shared.i18n.Languages;
+import sn.jappo.shared.i18n.Messages;
+import sn.jappo.shared.mail.MailText;
 import sn.jappo.shared.mail.Mailer;
 import sn.jappo.shared.tenant.TenantContext;
 
@@ -113,29 +116,31 @@ public class NotificationMailer {
         return sent;
     }
 
+    /** Dans la langue du destinataire (celle de son compte, sinon celle de la structure). */
     private void send(Organization org, Member member, UserAccount user, List<Notification> items) {
+        String lang = Languages.orDefault(user.getLocale() != null ? user.getLocale() : org.getDefaultLocale());
         String base = properties.frontendUrl() + "/s/" + org.getSlug() + "/";
         String settings = base + (member.getRole() == sn.jappo.shared.security.MemberRole.PARTICIPANT ? "parcours" : "accueil") + "?panneau=compte";
-        StringBuilder body = new StringBuilder("Bonjour ").append(user.getFirstName()).append(",\n\n");
+        StringBuilder body = new StringBuilder(MailText.hello(lang, user.getFirstName())).append("\n\n");
         String subject;
         if (items.size() == 1) {
-            Map<String, Object> p = NotificationService.read(items.getFirst().getPayload());
+            Map<String, Object> p = NotificationService.localized(NotificationService.read(items.getFirst().getPayload()), lang);
             subject = String.valueOf(p.get("title"));
             body.append(p.get("title")).append(".\n");
-            if (p.get("excerpt") != null) body.append("« ").append(p.get("excerpt")).append(" »\n");
-            body.append("\nOuvrir dans JAPPO : ").append(url(base, p)).append("\n");
+            if (p.get("excerpt") != null) body.append(Messages.in(lang, "mail.notification.quote", "text", p.get("excerpt"))).append("\n");
+            body.append("\n").append(Messages.in(lang, "mail.notification.open", "url", url(base, p))).append("\n");
         } else {
-            subject = items.size() + " nouveautés sur JAPPO · " + org.getName();
-            body.append("Voici ce qui s'est passé sur JAPPO :\n");
+            subject = Messages.in(lang, "mail.notification.digestSubject", "count", items.size(), "organization", org.getName());
+            body.append(Messages.in(lang, "mail.notification.digestIntro")).append("\n");
             for (Notification n : items) {
-                Map<String, Object> p = NotificationService.read(n.getPayload());
+                Map<String, Object> p = NotificationService.localized(NotificationService.read(n.getPayload()), lang);
                 body.append("\n• ").append(p.get("title")).append("\n");
-                if (p.get("excerpt") != null) body.append("  « ").append(p.get("excerpt")).append(" »\n");
+                if (p.get("excerpt") != null) body.append("  ").append(Messages.in(lang, "mail.notification.quote", "text", p.get("excerpt"))).append("\n");
                 body.append("  ").append(url(base, p)).append("\n");
             }
         }
-        body.append("\n—\n").append(org.getName()).append(" sur JAPPO.\n")
-                .append("Choisir les emails que vous recevez : ").append(settings).append("\n");
+        body.append("\n—\n").append(Messages.in(lang, "mail.notification.footer", "organization", org.getName())).append("\n")
+                .append(Messages.in(lang, "mail.notification.settings", "url", settings)).append("\n");
         mailer.send(user.getEmail(), subject, body.toString());
     }
 

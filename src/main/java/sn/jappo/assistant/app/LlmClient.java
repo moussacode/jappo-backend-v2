@@ -23,6 +23,8 @@ import java.util.TreeMap;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Consumer;
 import java.util.stream.Stream;
+import sn.jappo.shared.i18n.Messages;
+import sn.jappo.shared.i18n.Languages;
 
 /**
  * Appel d'un modèle compatible OpenAI (OpenRouter par défaut), réponse en flux continu (SSE) : le
@@ -58,10 +60,17 @@ public class LlmClient {
     public record Turn(String content, List<ToolCall> toolCalls) {
     }
 
-    /** Le modèle n'a pas pu répondre : message prêt à montrer. */
+    /** Le modèle n'a pas pu répondre : message à montrer, rendu dans la langue de la personne ({@link #message(String)}). */
     public static class Unavailable extends RuntimeException {
-        public Unavailable(String message) {
-            super(message);
+        private final String key;
+
+        public Unavailable(String key) {
+            super(Messages.in(Languages.DEFAULT, key));
+            this.key = key;
+        }
+
+        public String message(String language) {
+            return Messages.in(language, key);
         }
     }
 
@@ -138,7 +147,7 @@ public class LlmClient {
 
     /** Un tour de conversation, avec les outils proposés au modèle ({@code tools} au format OpenAI). */
     public Turn turn(List<Message> messages, List<ObjectNode> tools, double temperature, Consumer<String> onDelta) {
-        if (!configured()) throw new Unavailable("L'assistant n'est pas encore configuré pour cette structure.");
+        if (!configured()) throw new Unavailable("error.ai.notConfigured");
         Instant now = Instant.now();
         List<Provider> order = new ArrayList<>(providers.stream().filter(p -> !pausedUntil.getOrDefault(p, Instant.MIN).isAfter(now)).toList());
         if (order.isEmpty()) order.addAll(providers); // tous en pause : on retente quand même
@@ -157,7 +166,7 @@ public class LlmClient {
             }
         }
         throw new Unavailable(allDaily
-                ? "L'assistant a atteint son quota pour aujourd'hui. Il sera de nouveau disponible demain."
+                ? "error.ai.dailyQuota"
                 : last.getMessage());
     }
 
@@ -199,10 +208,10 @@ public class LlmClient {
             response = http.send(request, HttpResponse.BodyHandlers.ofLines());
         } catch (IOException e) {
             LOG.warn("Assistant : appel de {} impossible : {}", provider.host(), e.getMessage());
-            throw new Refused("L'assistant est injoignable pour le moment. Réessayez dans un instant.", false);
+            throw new Refused("error.ai.unreachable", false);
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
-            throw new Unavailable("La réponse a été interrompue.");
+            throw new Unavailable("error.ai.interrupted");
         }
         if (response.statusCode() != 200) {
             String detail = response.body().limit(20).reduce("", (a, b) -> a + b);
@@ -210,8 +219,8 @@ public class LlmClient {
             boolean quota = response.statusCode() == 429;
             boolean daily = quota && DAILY_LIMIT.matcher(detail).find();
             throw new Refused(quota
-                    ? "L'assistant est très sollicité. Réessayez dans une minute."
-                    : "L'assistant ne peut pas répondre pour le moment. Réessayez dans un instant.", quota, daily);
+                    ? "error.ai.busy"
+                    : "error.ai.unavailable", quota, daily);
         }
         StringBuilder full = new StringBuilder();
         Map<Integer, String[]> calls = new TreeMap<>(); // index → {id, name, arguments}
@@ -230,7 +239,7 @@ public class LlmClient {
             if (chunk.has("error")) {
                 LOG.warn("Assistant : erreur pendant la réponse : {}", chunk.get("error"));
                 if (full.isEmpty() && calls.isEmpty()) {
-                    throw new Refused("L'assistant ne peut pas répondre pour le moment. Réessayez dans un instant.", false);
+                    throw new Refused("error.ai.unavailable", false);
                 }
                 break;
             }
@@ -260,7 +269,7 @@ public class LlmClient {
                     acc[2].isBlank() ? "{}" : acc[2]));
         });
         if (full.isEmpty() && toolCalls.isEmpty()) {
-            throw new Unavailable("L'assistant n'a rien répondu. Reformulez votre question ou réessayez.");
+            throw new Unavailable("error.ai.empty");
         }
         return new Turn(full.toString(), toolCalls);
     }

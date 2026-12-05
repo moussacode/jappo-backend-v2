@@ -71,7 +71,7 @@ public class ProjectService {
 
     private Project editable(CurrentMember current, UUID projectId) {
         Project project = visible(current, projectId);
-        if (!canEdit(current, project)) throw ApiException.forbidden("Seuls les porteurs du projet et l'admin modifient sa fiche.");
+        if (!canEdit(current, project)) throw ApiException.forbidden("error.project.editRights");
         return project;
     }
 
@@ -81,10 +81,10 @@ public class ProjectService {
     public Project update(CurrentMember current, UUID projectId, int version, Project.Profile raw) {
         Project project = editable(current, projectId);
         if (project.getVersion() != version) {
-            throw ApiException.conflict("VERSION_CONFLICT", "Un autre porteur vient de modifier la fiche. Rechargez pour voir ses changements.");
+            throw ApiException.conflict("VERSION_CONFLICT", "error.project.changed");
         }
         project.update(new Project.Profile(
-                required(raw.name(), "name", 150, "Donnez un nom au projet."),
+                required(raw.name(), "name", 150, "error.project.name"),
                 optional(raw.tagline(), "tagline", 200),
                 optional(raw.description(), "description", 5000),
                 optional(raw.sector(), "sector", 100),
@@ -99,9 +99,9 @@ public class ProjectService {
         Project project = editable(current, projectId);
         StoredFile file = files.claim(current, fileId);
         if (!LOGO_TYPES.contains(file.getContentType())) {
-            throw ApiException.invalid("fileId", "IMAGE", "Le logo doit être une image PNG, JPEG ou WebP.");
+            throw ApiException.invalid("fileId", "IMAGE", "error.organization.logoType");
         }
-        if (file.getSizeBytes() > MAX_LOGO_BYTES) throw ApiException.invalid("fileId", "SIZE", "Le logo ne doit pas dépasser 2 Mo.");
+        if (file.getSizeBytes() > MAX_LOGO_BYTES) throw ApiException.invalid("fileId", "SIZE", "error.organization.logoSize");
         project.setLogo(file.getId());
         projects.flush();
         return project;
@@ -161,7 +161,7 @@ public class ProjectService {
     private static String optional(String value, String field, int max) {
         if (value == null || value.isBlank()) return null;
         String v = value.strip();
-        if (v.length() > max) throw ApiException.invalid(field, "SIZE", "Ce champ dépasse " + max + " caractères.");
+        if (v.length() > max) throw ApiException.invalid(field, "SIZE", "error.fieldTooLong", "max", max);
         return v;
     }
 
@@ -173,7 +173,7 @@ public class ProjectService {
             URI uri = URI.create(v);
             if (uri.getHost() == null || !uri.getHost().contains(".")) throw new IllegalArgumentException();
         } catch (IllegalArgumentException e) {
-            throw ApiException.invalid("website", "URL", "Indiquez l'adresse du site, par exemple agrifresh.sn.");
+            throw ApiException.invalid("website", "URL", "error.project.website");
         }
         return v;
     }

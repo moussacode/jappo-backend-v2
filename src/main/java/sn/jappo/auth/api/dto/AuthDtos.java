@@ -36,8 +36,8 @@ public final class AuthDtos {
     }
 
     /** Champs facultatifs : null laisse tel quel. */
-    public record UpdateMeRequest(@Size(max = 100) @Pattern(regexp = "(?s).*\\S.*", message = "Indiquez votre prénom.") String firstName,
-                                  @Size(max = 100) @Pattern(regexp = "(?s).*\\S.*", message = "Indiquez votre nom.") String lastName,
+    public record UpdateMeRequest(@Size(max = 100) @Pattern(regexp = "(?s).*\\S.*", message = "{validation.firstName}") String firstName,
+                                  @Size(max = 100) @Pattern(regexp = "(?s).*\\S.*", message = "{validation.lastName}") String lastName,
                                   /** Langue : fr ou en. */
                                   @Size(max = 10) String locale) {
     }

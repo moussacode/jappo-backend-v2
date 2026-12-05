@@ -62,7 +62,7 @@ public class RefreshCookie {
         String origin = request.getHeader(HttpHeaders.ORIGIN);
         boolean sameOrigin = origin == null || origin.equals(properties.frontendUrl());
         if (!CSRF_VALUE.equals(request.getHeader(CSRF_HEADER)) || !sameOrigin) {
-            throw ApiException.forbidden("Requête refusée.");
+            throw ApiException.forbidden("error.auth.refused");
         }
     }
 }

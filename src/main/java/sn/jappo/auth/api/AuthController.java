@@ -19,7 +19,8 @@ import sn.jappo.auth.api.dto.AuthDtos.SessionResponse;
 import sn.jappo.auth.api.dto.AuthDtos.TokenRequest;
 import sn.jappo.auth.app.AuthService;
 import sn.jappo.shared.error.ApiException;
-import sn.jappo.shared.security.CurrentUser;
+import sn.jappo.shared.security.CurrentUser;
+import sn.jappo.shared.i18n.Messages;
 
 /** Authentification. Droits : public, sauf logout-everywhere (connecté). docs/api.md, § 8.1. */
 @Tag(name = "Authentification")
@@ -51,7 +52,7 @@ public class AuthController {
     @PostMapping("/refresh")
     public ResponseEntity<SessionResponse> refresh(HttpServletRequest request) {
         cookie.checkOrigin(request);
-        String raw = cookie.read(request).orElseThrow(() -> ApiException.unauthenticated("Votre session a expiré. Reconnectez-vous."));
+        String raw = cookie.read(request).orElseThrow(() -> ApiException.unauthenticated("error.auth.sessionExpired"));
         return session(auth.refresh(raw, client(request)));
     }
 
@@ -74,7 +75,7 @@ public class AuthController {
     @PostMapping("/password/forgot")
     public ResponseEntity<Accepted> forgot(@Valid @RequestBody EmailRequest body, HttpServletRequest request) {
         auth.forgotPassword(body.email(), client(request));
-        return ResponseEntity.accepted().body(new Accepted("Si un compte existe pour cette adresse, un lien vous a été envoyé."));
+        return ResponseEntity.accepted().body(new Accepted(Messages.t("auth.resetSent")));
     }
 
     @Operation(summary = "Choisir un nouveau mot de passe", description = "Public, avec le jeton reçu. Révoque toutes les sessions.")
@@ -95,7 +96,7 @@ public class AuthController {
     @PostMapping("/email/resend")
     public ResponseEntity<Accepted> resend(@Valid @RequestBody EmailRequest body, HttpServletRequest request) {
         auth.resendVerification(body.email(), client(request));
-        return ResponseEntity.accepted().body(new Accepted("Si cette adresse attend une confirmation, un nouveau lien a été envoyé."));
+        return ResponseEntity.accepted().body(new Accepted(Messages.t("auth.verifyResent")));
     }
 
     private ResponseEntity<SessionResponse> session(AuthService.Session session) {

@@ -21,6 +21,7 @@ import sn.jappo.shared.config.AppProperties;
 import sn.jappo.shared.error.Problems;
 
 import java.util.List;
+import sn.jappo.shared.i18n.Messages;
 
 /**
  * Sécurité de l'API : sans session, jeton d'accès en en-tête, une seule origine autorisée.
@@ -75,9 +76,9 @@ public class SecurityConfig implements WebMvcConfigurer {
                         .anyRequest().authenticated())
                 .exceptionHandling(e -> e
                         .authenticationEntryPoint((req, res, ex) ->
-                                problems.write(res, HttpStatus.UNAUTHORIZED, "UNAUTHENTICATED", "Connexion requise."))
+                                problems.write(res, HttpStatus.UNAUTHORIZED, "UNAUTHENTICATED", Messages.t("error.signInRequired")))
                         .accessDeniedHandler((req, res, ex) ->
-                                problems.write(res, HttpStatus.FORBIDDEN, "FORBIDDEN", "Vous n'avez pas le droit de faire cette action.")))
+                                problems.write(res, HttpStatus.FORBIDDEN, "FORBIDDEN", Messages.t("error.forbidden"))))
                 .addFilterBefore(new JwtAuthenticationFilter(authenticator), UsernamePasswordAuthenticationFilter.class)
                 .addFilterAfter(new OrganizationContextFilter(access, problems), JwtAuthenticationFilter.class);
         return http.build();

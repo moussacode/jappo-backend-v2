@@ -36,6 +36,9 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+import sn.jappo.shared.i18n.Messages;
+import sn.jappo.shared.i18n.Languages;
+import sn.jappo.shared.mail.MailText;
 
 /**
  * Invitations : seul mécanisme d'entrée dans une structure (docs/produit.md, § 6.10).
@@ -126,9 +129,9 @@ public class InvitationService {
             try {
                 results.add(transaction.execute(status -> createOne(current, organization, email, item)));
             } catch (ApiException e) {
-                results.add(new CreationResult(email, null, e.code(), e.getMessage()));
+                results.add(new CreationResult(email, null, e.code(), e.message(Languages.current())));
             } catch (DataIntegrityViolationException e) {
-                results.add(new CreationResult(email, null, "DUPLICATE", "Une invitation est déjà en attente pour cet email."));
+                results.add(new CreationResult(email, null, "DUPLICATE", Messages.t("error.invitation.pending")));
             }
         }
         return results;
@@ -139,9 +142,9 @@ public class InvitationService {
                 .flatMap(u -> members.findByUserId(u.getId()))
                 .filter(Member::isActive)
                 .isPresent();
-        if (alreadyMember) throw ApiException.conflict("ALREADY_MEMBER", "Cette personne fait déjà partie de la structure.");
+        if (alreadyMember) throw ApiException.conflict("ALREADY_MEMBER", "error.invitation.alreadyMember");
         if (invitations.findOpenByEmail(email).isPresent()) {
-            throw ApiException.conflict("DUPLICATE", "Une invitation est déjà en attente pour cet email.");
+            throw ApiException.conflict("DUPLICATE", Messages.t("error.invitation.pending"));
         }
         String token = SecureTokens.generate();
         Invitation invitation = invitations.saveAndFlush(new Invitation(email, item.role(), item.cohortId(),
@@ -179,29 +182,24 @@ public class InvitationService {
     public Invitation inviteCoHolder(CurrentMember current, UUID projectId, String projectName, String rawEmail) {
         rateLimiter.check("invite:coholder:" + current.memberId(), 50, Duration.ofHours(1));
         String email = UserAccount.normalizeEmail(rawEmail);
-        if (email.isBlank() || !email.contains("@")) throw ApiException.invalid("email", "EMAIL", "Indiquez une adresse email valide.");
+        if (email.isBlank() || !email.contains("@")) throw ApiException.invalid("email", "EMAIL", "error.invitation.email");
         Member existing = users.findByEmail(email).flatMap(u -> members.findByUserId(u.getId())).filter(Member::isActive).orElse(null);
         if (existing != null && existing.getRole() != MemberRole.PARTICIPANT) {
-            throw ApiException.conflict("NOT_PARTICIPANT", "Cette personne est admin ou coach : elle ne peut pas être porteuse d'un projet.");
+            throw ApiException.conflict("NOT_PARTICIPANT", "error.invitation.staffFounder");
         }
         if (invitations.findOpenByEmail(email).isPresent()) {
-            throw ApiException.conflict("DUPLICATE", "Une invitation est déjà en attente pour cet email.");
+            throw ApiException.conflict("DUPLICATE", Messages.t("error.invitation.pending"));
         }
         Organization organization = organizations.findById(current.organizationId()).orElseThrow(ApiException::notFound);
         String token = SecureTokens.generate();
         Invitation invitation = invitations.saveAndFlush(Invitation.coHolder(email, projectId, current.memberId(), SecureTokens.hash(token), expiry()));
-        String inviter = users.findById(current.userId()).map(u -> (u.getFirstName() + " " + u.getLastName()).strip()).orElse("Un porteur");
-        mailer.send(email, inviter + " vous invite à rejoindre le projet " + projectName, """
-                Bonjour,
-
-                %s vous invite à rejoindre le projet « %s » sur JAPPO (%s), comme co-porteur.
-                Vous suivrez ensemble son parcours, ses livrables et les échanges avec les coachs.
-                Pour accepter, suivez ce lien (valable 7 jours) :
-                %s/invitation/%s
-
-                Si vous ne connaissez pas ce projet, ignorez ce message.
-
-                L'équipe JAPPO""".formatted(inviter, projectName, organization.getName(), properties.frontendUrl(), token));
+        String lang = Languages.orDefault(organization.getDefaultLocale());
+        String inviter = users.findById(current.userId()).map(u -> (u.getFirstName() + " " + u.getLastName()).strip())
+                .orElse(Messages.in(lang, "mail.coHolder.someone"));
+        mailer.send(email, Messages.in(lang, "mail.coHolder.subject", "inviter", inviter, "project", projectName),
+                MailText.body(lang, null, "mail.coHolder.body", "inviter", inviter, "project", projectName,
+                        "organization", organization.getName(), "days", properties.invitation().ttl().toDays(),
+                        "url", properties.frontendUrl(), "token", token));
         return invitation;
     }
 
@@ -238,9 +236,9 @@ public class InvitationService {
         Invitation found = findByToken(token);
         Instant now = clock.instant();
         switch (found.status(now)) {
-            case ACCEPTED -> throw ApiException.conflict("INVITATION_USED", "Cette invitation a déjà été acceptée.");
+            case ACCEPTED -> throw ApiException.conflict("INVITATION_USED", "error.invitation.accepted");
             case REVOKED, EXPIRED -> throw new ApiException(HttpStatus.GONE, "INVITATION_EXPIRED",
-                    "Cette invitation n'est plus valable. Demandez-en une nouvelle.");
+                    "error.invitation.expired");
             case PENDING -> { }
         }
         UUID organizationId = found.getOrganizationId();
@@ -251,13 +249,13 @@ public class InvitationService {
             if (authenticated.isPresent()) {
                 user = users.findById(authenticated.get().id()).orElseThrow(ApiException::notFound);
                 if (!user.getEmail().equals(invitation.getEmail())) {
-                    throw ApiException.forbidden("Cette invitation a été envoyée à une autre adresse email.");
+                    throw ApiException.forbidden("error.invitation.otherEmail");
                 }
             } else if (users.existsByEmail(invitation.getEmail())) {
-                throw ApiException.conflict("ACCOUNT_EXISTS", "Un compte existe déjà pour cette adresse : connectez-vous pour accepter.");
+                throw ApiException.conflict("ACCOUNT_EXISTS", "error.invitation.signIn");
             } else {
                 if (newAccount == null || isBlank(newAccount.firstName()) || isBlank(newAccount.lastName())) {
-                    throw ApiException.invalid("firstName", "NOT_BLANK", "Indiquez votre prénom et votre nom.");
+                    throw ApiException.invalid("firstName", "NOT_BLANK", "error.invitation.names");
                 }
                 passwordPolicy.check(newAccount.password(), invitation.getEmail());
                 user = new UserAccount(invitation.getEmail(), newAccount.firstName(), newAccount.lastName());
@@ -272,9 +270,9 @@ public class InvitationService {
             boolean coHolder = invitation.getProjectId() != null;
             if (member != null && member.isActive()) {
                 // Un entrepreneur déjà membre peut rejoindre un projet comme co-porteur.
-                if (!coHolder) throw ApiException.conflict("ALREADY_MEMBER", "Vous faites déjà partie de cette structure.");
+                if (!coHolder) throw ApiException.conflict("ALREADY_MEMBER", "error.invitation.youAreMember");
                 if (member.getRole() != MemberRole.PARTICIPANT) {
-                    throw ApiException.conflict("NOT_PARTICIPANT", "Seul un entrepreneur peut être porteur d'un projet.");
+                    throw ApiException.conflict("NOT_PARTICIPANT", "error.invitation.founderRole");
                 }
             } else if (member == null) {
                 member = members.save(new Member(userId, invitation.getRole(), now));
@@ -299,25 +297,16 @@ public class InvitationService {
         rateLimiter.check("invitation:token", 600, Duration.ofMinutes(1));
         return systemScope.call(() -> invitations.findByTokenHash(SecureTokens.hash(token)))
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "INVITATION_NOT_FOUND",
-                        "Cette invitation est introuvable. Vérifiez le lien reçu par email."));
+                        "error.invitation.notFound"));
     }
 
     private void sendInvitation(Organization organization, Invitation invitation, String token) {
-        String role = switch (invitation.getRole()) {
-            case ADMIN -> "admin";
-            case FACILITATOR -> "coach";
-            case PARTICIPANT -> "entrepreneur";
-        };
-        mailer.send(invitation.getEmail(), "Invitation à rejoindre " + organization.getName() + " sur JAPPO", """
-                Bonjour,
-
-                Vous êtes invité(e) à rejoindre %s sur JAPPO, en tant que %s.
-                Pour accepter, suivez ce lien (valable 7 jours) :
-                %s/invitation/%s
-
-                Si vous ne connaissez pas cette structure, ignorez ce message.
-
-                L'équipe JAPPO""".formatted(organization.getName(), role, properties.frontendUrl(), token));
+        // La personne invitée n'a pas encore de compte : la langue de la structure
+        String lang = Languages.orDefault(organization.getDefaultLocale());
+        mailer.send(invitation.getEmail(), Messages.in(lang, "mail.invitation.subject", "organization", organization.getName()),
+                MailText.body(lang, null, "mail.invitation.body", "organization", organization.getName(),
+                        "role", invitation.getRole().label(), "days", properties.invitation().ttl().toDays(),
+                        "url", properties.frontendUrl(), "token", token));
     }
 
     private Instant expiry() {

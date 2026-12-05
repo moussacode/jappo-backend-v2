@@ -19,7 +19,11 @@ import org.springframework.web.method.annotation.HandlerMethodValidationExceptio
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 import org.springframework.web.servlet.resource.NoResourceFoundException;
 
+import sn.jappo.shared.i18n.Languages;
+
 import java.util.List;
+
+import static sn.jappo.shared.i18n.Messages.t;
 
 /** Toutes les erreurs des contrôleurs passent ici : un seul format, aucune trace technique. */
 @RestControllerAdvice
@@ -38,7 +42,8 @@ public class ProblemHandler {
         if (e.retryAfter() != null) {
             response.header(HttpHeaders.RETRY_AFTER, String.valueOf(Math.max(1, e.retryAfter().toSeconds())));
         }
-        return response.body(problems.build(e.status(), e.code(), e.getMessage(), e.errors()));
+        String language = Languages.current();
+        return response.body(problems.build(e.status(), e.code(), e.message(language), e.errors(language)));
     }
 
     @ExceptionHandler(MethodArgumentNotValidException.class)
@@ -63,50 +68,50 @@ public class ProblemHandler {
     @ExceptionHandler({HttpMessageNotReadableException.class, MethodArgumentTypeMismatchException.class,
             MissingServletRequestParameterException.class})
     ResponseEntity<ProblemDetail> malformed(Exception e) {
-        return of(HttpStatus.BAD_REQUEST, "MALFORMED_REQUEST", "La requête est mal formée.");
+        return of(HttpStatus.BAD_REQUEST, "MALFORMED_REQUEST", t("error.malformed"));
     }
 
     @ExceptionHandler(HttpRequestMethodNotSupportedException.class)
     ResponseEntity<ProblemDetail> method(HttpRequestMethodNotSupportedException e) {
-        return of(HttpStatus.METHOD_NOT_ALLOWED, "METHOD_NOT_ALLOWED", "Cette action n'est pas disponible ici.");
+        return of(HttpStatus.METHOD_NOT_ALLOWED, "METHOD_NOT_ALLOWED", t("error.methodNotAllowed"));
     }
 
     @ExceptionHandler(NoResourceFoundException.class)
     ResponseEntity<ProblemDetail> noRoute(NoResourceFoundException e) {
-        return of(HttpStatus.NOT_FOUND, "NOT_FOUND", "Cet élément est introuvable.");
+        return of(HttpStatus.NOT_FOUND, "NOT_FOUND", t("error.notFound"));
     }
 
     @ExceptionHandler(AccessDeniedException.class)
     ResponseEntity<ProblemDetail> denied(AccessDeniedException e) {
-        return of(HttpStatus.FORBIDDEN, "FORBIDDEN", "Vous n'avez pas le droit de faire cette action.");
+        return of(HttpStatus.FORBIDDEN, "FORBIDDEN", t("error.forbidden"));
     }
 
     @ExceptionHandler(org.springframework.web.multipart.MaxUploadSizeExceededException.class)
     ResponseEntity<ProblemDetail> tooLarge(org.springframework.web.multipart.MaxUploadSizeExceededException e) {
-        return of(HttpStatus.CONTENT_TOO_LARGE, "FILE_TOO_LARGE", "Le fichier dépasse 25 Mo.");
+        return of(HttpStatus.CONTENT_TOO_LARGE, "FILE_TOO_LARGE", t("error.fileTooLarge"));
     }
 
     @ExceptionHandler(ObjectOptimisticLockingFailureException.class)
     ResponseEntity<ProblemDetail> versionConflict(ObjectOptimisticLockingFailureException e) {
-        return of(HttpStatus.CONFLICT, "VERSION_CONFLICT", "Quelqu'un a modifié cet élément entre-temps. Rechargez la page.");
+        return of(HttpStatus.CONFLICT, "VERSION_CONFLICT", t("error.versionConflict"));
     }
 
     @ExceptionHandler(DataIntegrityViolationException.class)
     ResponseEntity<ProblemDetail> integrity(DataIntegrityViolationException e) {
         log.warn("Contrainte de base de données violée : {}", e.getMostSpecificCause().getMessage());
-        return of(HttpStatus.CONFLICT, "CONFLICT", "Cette opération entre en conflit avec des données existantes.");
+        return of(HttpStatus.CONFLICT, "CONFLICT", t("error.conflict"));
     }
 
     @ExceptionHandler(Exception.class)
     ResponseEntity<ProblemDetail> unexpected(Exception e) {
         log.error("Erreur inattendue", e);
-        return of(HttpStatus.INTERNAL_SERVER_ERROR, "INTERNAL_ERROR", "Une erreur inattendue est survenue.");
+        return of(HttpStatus.INTERNAL_SERVER_ERROR, "INTERNAL_ERROR", t("error.unexpected"));
     }
 
     private ResponseEntity<ProblemDetail> validation(List<ApiException.FieldError> errors) {
         return ResponseEntity.status(HttpStatus.UNPROCESSABLE_CONTENT)
                 .body(problems.build(HttpStatus.UNPROCESSABLE_CONTENT, "VALIDATION_FAILED",
-                        "Certaines informations sont invalides.", errors));
+                        t("error.invalid"), errors));
     }
 
     private ResponseEntity<ProblemDetail> of(HttpStatus status, String code, String title) {

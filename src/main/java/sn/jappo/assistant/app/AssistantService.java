@@ -31,6 +31,8 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.util.function.Consumer;
+import sn.jappo.shared.i18n.Messages;
+import sn.jappo.shared.i18n.Languages;
 
 /**
  * Assistant IA de JAPPO (docs/api.md, § 8.9) : un tuteur pour l'entrepreneur, un assistant pour le
@@ -48,7 +50,7 @@ public class AssistantService {
 
     /** Tout ce qu'il faut pour répondre, préparé dans la requête (droits, contexte, historique). */
     public record Prepared(CurrentMember current, UUID conversationId, String title, String label, List<LlmClient.Message> messages,
-                           double temperature, boolean agent) {
+                           double temperature, boolean agent, String language) {
         public UUID organizationId() {
             return current.organizationId();
         }
@@ -125,7 +127,7 @@ public class AssistantService {
         AiPendingAction found = transaction.execute(status -> ownAction(current, actionId));
         if (!found.isOpen(clock.instant())) {
             throw ApiException.conflict("ACTION_CLOSED", found.getStatus() == AiPendingAction.Status.PENDING
-                    ? "Cette proposition a expiré : redemandez-la à l'assistant." : "Cette action a déjà été traitée.");
+                    ? "error.assistant.expired" : "error.assistant.handled");
         }
         ObjectNode payload = (ObjectNode) JSON.readTree(found.getPayload());
         try {
@@ -141,7 +143,7 @@ public class AssistantService {
         } catch (ApiException | AgentActions.Invalid e) {
             return transaction.execute(status -> {
                 AiPendingAction action = pendingActions.findById(actionId).orElseThrow(ApiException::notFound);
-                action.failed(current.memberId(), clock.instant(), e.getMessage());
+                action.failed(current.memberId(), clock.instant(), e instanceof ApiException api ? api.message(Languages.current()) : e.getMessage());
                 return view(action);
             });
         }
@@ -150,7 +152,7 @@ public class AssistantService {
     @Transactional
     public ActionView reject(CurrentMember current, UUID actionId) {
         AiPendingAction action = ownAction(current, actionId);
-        if (action.getStatus() != AiPendingAction.Status.PENDING) throw ApiException.conflict("ACTION_CLOSED", "Cette action a déjà été traitée.");
+        if (action.getStatus() != AiPendingAction.Status.PENDING) throw ApiException.conflict("ACTION_CLOSED", "error.assistant.handled");
         action.rejected(current.memberId(), clock.instant());
         return view(action);
     }
@@ -177,11 +179,11 @@ public class AssistantService {
     @Transactional
     public Prepared prepare(CurrentMember current, Ask ask) {
         String question = ask.message() == null ? "" : ask.message().strip();
-        if (question.isEmpty()) throw ApiException.invalid("message", "NOT_BLANK", "Écrivez votre question.");
+        if (question.isEmpty()) throw ApiException.invalid("message", "NOT_BLANK", "error.assistant.question");
         Mode mode = ask.mode() == null ? Mode.CHAT : ask.mode();
         boolean entrepreneur = current.is(MemberRole.PARTICIPANT);
         if (entrepreneur && (mode == Mode.FEEDBACK || mode == Mode.SESSION)) {
-            throw ApiException.forbidden("Cette aide est réservée à l'équipe.");
+            throw ApiException.forbidden("error.assistant.staffOnly");
         }
         rateLimiter.check("assistant:" + current.memberId(), 40, Duration.ofMinutes(10));
 
@@ -200,18 +202,19 @@ public class AssistantService {
         messages.save(new AiMessage(conversation.getId(), AiMessage.Role.USER, question, null));
         conversations.flush();
 
+        String language = Languages.current();
         // Agent (actions proposées) pour les questions libres ; les aides ciblées répondent seulement
         boolean agent = mode == Mode.CHAT;
         List<LlmClient.Message> prompt = new ArrayList<>();
         prompt.add(new LlmClient.Message("system", (entrepreneur ? TUTOR : TEAM) + (agent ? (entrepreneur ? AGENT_TUTOR : AGENT_TEAM) : "")
-                + modeHint(mode) + "\n\n==================== CONTEXTE JAPPO ====================\n" + built.text()));
+                + modeHint(mode) + language(language) + "\n\n==================== CONTEXTE JAPPO ====================\n" + built.text()));
         for (AiMessage m : history.subList(Math.max(0, history.size() - HISTORY), history.size())) {
             if (m.getContent().isBlank()) continue;
             prompt.add(new LlmClient.Message(m.getRole() == AiMessage.Role.USER ? "user" : "assistant", m.getContent()));
         }
         prompt.add(new LlmClient.Message("user", question));
         return new Prepared(current, conversation.getId(), conversation.getTitle(), built.label(), prompt,
-                mode == Mode.FEEDBACK || mode == Mode.SUMMARY || agent ? 0.3 : 0.6, agent);
+                mode == Mode.FEEDBACK || mode == Mode.SUMMARY || agent ? 0.3 : 0.6, agent, language);
     }
 
     /**
@@ -259,8 +262,7 @@ public class AssistantService {
             }
         }
         if (reply.isEmpty() && count > 0) {
-            String text = count == 1 ? "Je vous propose cette action : vérifiez-la, puis confirmez-la."
-                    : "Je vous propose ces " + count + " actions : vérifiez-les, puis confirmez celles que vous voulez.";
+            String text = Messages.pluralIn(prepared.language(), "ai.proposed", count);
             reply.append(text);
             onDelta.accept(text);
         }
@@ -412,12 +414,18 @@ public class AssistantService {
               contexte. Si une information manque, demande-la-lui.
             - Parler d'autres projets ou d'autres entrepreneurs.
 
-            FORME : en français (ou dans la langue de l'entrepreneur s'il écrit autrement), tutoiement
+            FORME : dans la langue indiquée plus bas (ou dans celle de l'entrepreneur s'il écrit autrement), tutoiement
             interdit : vouvoie-le. Réponses courtes et claires (souvent 5 à 12 lignes), en Markdown simple
             (paragraphes, listes, **gras**, titres ### au besoin ; pas de tableau). Cite les ressources
             jointes par leur titre quand elles aident.
             Si une échéance approche dans le contexte, tu peux le rappeler en une phrase.
             """;
+
+    /** La langue de réponse : celle de l'interface de la personne, sauf si elle écrit dans une autre. */
+    private static String language(String language) {
+        return "\n\nLANGUE : réponds en " + Languages.name(language) + " (la langue de l'interface de la personne), "
+                + "sauf si elle t'écrit dans une autre langue : réponds alors dans la sienne.\n";
+    }
 
     private static final String TEAM = """
             Tu es l'assistant de JAPPO pour l'équipe d'une structure d'accompagnement (administrateurs et
@@ -431,7 +439,7 @@ public class AssistantService {
               personne décide et agit dans JAPPO.
             - Va droit au but, concret et actionnable. Pas de relance systématique en fin de réponse.
 
-            FORME : en français, vouvoiement, Markdown simple (paragraphes, listes, **gras**, titres ###,
+            FORME : dans la langue indiquée plus bas, vouvoiement, Markdown simple (paragraphes, listes, **gras**, titres ###,
             pas de tableau), réponses
             courtes sauf si on te demande un document (ordre du jour, retour détaillé).
             """;

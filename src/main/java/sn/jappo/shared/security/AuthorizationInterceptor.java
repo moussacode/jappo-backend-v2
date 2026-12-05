@@ -23,11 +23,11 @@ public class AuthorizationInterceptor implements HandlerInterceptor {
             return true;
         }
         if (authorize == null) {
-            throw ApiException.forbidden("Vous n'avez pas le droit de faire cette action.");
+            throw ApiException.forbidden("error.forbidden");
         }
         CurrentMember member = CurrentMember.require();
         if (!authorize.value().allows(member.role())) {
-            throw ApiException.forbidden("Vous n'avez pas le droit de faire cette action.");
+            throw ApiException.forbidden("error.forbidden");
         }
         return true;
     }

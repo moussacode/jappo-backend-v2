@@ -191,7 +191,7 @@ public class ProjectListService {
     }
 
     private static ApiException malformed(String token) {
-        return new ApiException(org.springframework.http.HttpStatus.BAD_REQUEST, "MALFORMED_REQUEST", "Tri non disponible : " + token + ".");
+        return new ApiException(org.springframework.http.HttpStatus.BAD_REQUEST, "MALFORMED_REQUEST", "error.sortUnavailable", "sort", token);
     }
 
     /** Dernière trace d'activité : entrée dans la cohorte, activité terminée, livrable rendu. */

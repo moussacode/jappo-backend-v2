@@ -20,7 +20,10 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Optional;
-import java.util.UUID;
+import java.util.UUID;
+import sn.jappo.shared.i18n.Messages;
+import sn.jappo.shared.i18n.Languages;
+import sn.jappo.shared.mail.MailText;
 
 /**
  * Inscription, connexion, renouvellement, mot de passe oublié, vérification d'email.
@@ -89,16 +92,9 @@ public class AuthService {
         String email = UserAccount.normalizeEmail(account.email());
         passwordPolicy.check(account.password(), email);
         if (users.existsByEmail(email)) {
-            mailer.send(email, "Votre compte JAPPO existe déjà", """
-                    Bonjour,
-
-                    Quelqu'un (vous, sans doute) a voulu créer un compte JAPPO avec cette adresse, qui en a déjà un.
-                    Connectez-vous ici : %s/connexion
-                    Mot de passe oublié ? %s/mot-de-passe-oublie
-
-                    Si vous n'êtes pas à l'origine de cette demande, ignorez ce message.
-
-                    L'équipe JAPPO""".formatted(properties.frontendUrl(), properties.frontendUrl()));
+            String lang = Languages.current();
+            mailer.send(email, Messages.in(lang, "mail.accountExists.subject"),
+                    MailText.body(lang, null, "mail.accountExists.body", "url", properties.frontendUrl()));
             return Optional.empty();
         }
         UserAccount created = transaction.execute(s -> {
@@ -129,11 +125,11 @@ public class AuthService {
         String hash = user == null || user.getPasswordHash() == null ? dummyHash : user.getPasswordHash();
         boolean matches = encoder.matches(password, hash);
         if (user == null || user.getPasswordHash() == null || !matches) {
-            throw ApiException.unauthenticated("Email ou mot de passe incorrect.");
+            throw ApiException.unauthenticated("error.auth.badCredentials");
         }
         if (user.getEmailVerifiedAt() == null) {
             throw new ApiException(org.springframework.http.HttpStatus.FORBIDDEN, "EMAIL_NOT_VERIFIED",
-                    "Confirmez d'abord votre adresse email : un lien vous a été envoyé.");
+                    "error.auth.emailNotVerified");
         }
         rateLimiter.reset("login:email:" + normalized);
         return open(user, client);
@@ -144,12 +140,12 @@ public class AuthService {
     public Session loginWithGoogle(String idToken, ClientInfo client) {
         rateLimiter.check("google:ip:" + client.ip(), 10, Duration.ofMinutes(1));
         GoogleTokenVerifier.GoogleIdentity identity = google.verify(idToken)
-                .orElseThrow(() -> ApiException.unauthenticated("La connexion Google a échoué."));
+                .orElseThrow(() -> ApiException.unauthenticated("error.auth.googleFailed"));
         UserAccount user = users.findByGoogleSubject(identity.subject())
                 .or(() -> users.findByEmail(UserAccount.normalizeEmail(identity.email())))
                 .filter(UserAccount::isActive)
                 .orElseThrow(() -> new ApiException(org.springframework.http.HttpStatus.NOT_FOUND, "ACCOUNT_NOT_FOUND",
-                        "Aucun compte JAPPO n'utilise cette adresse. Créez votre structure ou acceptez une invitation."));
+                        "error.auth.noAccount"));
         if (user.getGoogleSubject() == null) user.linkGoogle(identity.subject());
         user.markEmailVerified(clock.instant());
         return open(user, client);
@@ -160,7 +156,7 @@ public class AuthService {
     public Session refresh(String rawRefreshToken, ClientInfo client) {
         RefreshTokenService.Rotation rotation = refreshTokens.rotate(rawRefreshToken, client.userAgent(), client.ip());
         UserAccount user = users.findById(rotation.userId()).filter(UserAccount::isActive)
-                .orElseThrow(() -> ApiException.unauthenticated("Votre session a expiré. Reconnectez-vous."));
+                .orElseThrow(() -> ApiException.unauthenticated("error.auth.sessionExpired"));
         return new Session(jwt.issue(user.getId(), user.getTokenVersion()), jwt.ttl().toSeconds(), rotation.issued(), user.getId());
     }
 
@@ -181,15 +177,9 @@ public class AuthService {
         rateLimiter.check("forgot:ip:" + client.ip(), 10, Duration.ofHours(1));
         users.findByEmail(normalized).filter(UserAccount::isActive).ifPresent(user -> {
             String token = createOneTimeToken(user.getId(), OneTimeToken.Purpose.PASSWORD_RESET, RESET_TTL);
-            mailer.send(user.getEmail(), "Réinitialiser votre mot de passe JAPPO", """
-                    Bonjour %s,
-
-                    Pour choisir un nouveau mot de passe, suivez ce lien (valable 1 heure) :
-                    %s/reinitialiser-mot-de-passe?token=%s
-
-                    Si vous n'êtes pas à l'origine de cette demande, ignorez ce message : votre mot de passe ne change pas.
-
-                    L'équipe JAPPO""".formatted(user.getFirstName(), properties.frontendUrl(), token));
+            String lang = Languages.current();
+            mailer.send(user.getEmail(), Messages.in(lang, "mail.passwordReset.subject"),
+                    MailText.body(lang, user.getFirstName(), "mail.passwordReset.body", "url", properties.frontendUrl(), "token", token));
         });
     }
 
@@ -232,13 +222,9 @@ public class AuthService {
         oneTimeTokens.findByUserIdAndPurposeAndConsumedAtIsNull(user.getId(), OneTimeToken.Purpose.EMAIL_VERIFICATION)
                 .forEach(t -> t.consume(clock.instant()));
         String token = createOneTimeToken(user.getId(), OneTimeToken.Purpose.EMAIL_VERIFICATION, VERIFICATION_TTL);
-        mailer.send(user.getEmail(), "Confirmez votre adresse email JAPPO", """
-                Bonjour %s,
-
-                Bienvenue sur JAPPO. Pour activer votre compte, confirmez votre adresse (lien valable 48 heures) :
-                %s/verifier-email?token=%s
-
-                L'équipe JAPPO""".formatted(user.getFirstName(), properties.frontendUrl(), token));
+        String lang = Languages.current();
+        mailer.send(user.getEmail(), Messages.in(lang, "mail.verifyEmail.subject"),
+                MailText.body(lang, user.getFirstName(), "mail.verifyEmail.body", "url", properties.frontendUrl(), "token", token));
     }
 
     private String createOneTimeToken(UUID userId, OneTimeToken.Purpose purpose, Duration ttl) {
@@ -258,6 +244,6 @@ public class AuthService {
 
     private static ApiException invalidLink() {
         return new ApiException(org.springframework.http.HttpStatus.GONE, "LINK_EXPIRED",
-                "Ce lien n'est plus valable. Faites une nouvelle demande.");
+                "error.auth.linkExpired");
     }
 }

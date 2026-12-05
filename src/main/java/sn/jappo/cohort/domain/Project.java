@@ -94,7 +94,7 @@ public class Project extends TenantEntity {
     public void removeHolder(UUID memberId) {
         if (!isHeldBy(memberId)) throw ApiException.notFound();
         if (holders.size() == 1) {
-            throw ApiException.conflict("LAST_HOLDER", "Un projet garde toujours au moins un porteur.");
+            throw ApiException.conflict("LAST_HOLDER", "error.project.lastFounder");
         }
         holders.removeIf(h -> h.memberId().equals(memberId));
     }

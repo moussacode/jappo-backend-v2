@@ -82,7 +82,7 @@ public class MemberService {
 
     private void ensureAnotherAdmin() {
         if (members.countByRoleAndRemovedAtIsNull(MemberRole.ADMIN) <= 1) {
-            throw ApiException.conflict("LAST_ADMIN", "La structure doit garder au moins un admin.");
+            throw ApiException.conflict("LAST_ADMIN", "error.member.lastAdmin");
         }
     }
 }

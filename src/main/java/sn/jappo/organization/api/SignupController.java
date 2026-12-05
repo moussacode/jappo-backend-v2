@@ -14,6 +14,7 @@ import sn.jappo.auth.app.AuthService.ClientInfo;
 import sn.jappo.organization.api.dto.OrganizationDtos.SignupRequest;
 import sn.jappo.organization.app.SignupService.SignupCommand;
 import sn.jappo.organization.app.SignupService;
+import sn.jappo.shared.i18n.Messages;
 
 /** Créer son compte et sa structure. Public. docs/api.md, § 8.1. */
 @Tag(name = "Authentification")
@@ -31,6 +32,6 @@ public class SignupController {
     public ResponseEntity<Accepted> signup(@Valid @RequestBody SignupRequest body, HttpServletRequest request) {
         signups.signup(new SignupCommand(body.firstName(), body.lastName(), body.email(), body.password(), body.organizationName()),
                 new ClientInfo(request.getRemoteAddr(), request.getHeader(HttpHeaders.USER_AGENT)));
-        return ResponseEntity.accepted().body(new Accepted("Vérifiez votre boîte mail : un lien d'activation vous a été envoyé."));
+        return ResponseEntity.accepted().body(new Accepted(Messages.t("auth.signupSent")));
     }
 }
