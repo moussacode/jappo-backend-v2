@@ -11,7 +11,7 @@ La refonte avance par étapes numérotées : une branche `refonte/<n>-<nom>` par
 dépôt (`jappo-backend`, `jappo-frontend`). Chaque étape part de la précédente. **Rien n'est poussé :
 tout est dans les dépôts locaux.**
 
-Branche en cours, dans les deux dépôts : **`refonte/37-langues`**.
+Branche en cours, dans les deux dépôts : **`refonte/38-stabilisation`** (depuis 37).
 
 | Étapes | Contenu | État |
 |---|---|---|
@@ -25,6 +25,7 @@ Branche en cours, dans les deux dépôts : **`refonte/37-langues`**.
 | 31, 34, 35, 36 | Back-end sans cycles, découpage des composants, couleurs lagon, filtres en pastilles | faites |
 | 23, 25, 26 | Activités propres à une cohorte, réglages de la structure, finitions des livrables | faites, **à faire valider** |
 | 37 | JAPPO en français et en anglais (écrans, serveur, choix de la langue) | faite, **à faire valider** |
+| 38 | Stabilisation : emails affichés dans le terminal (`MAIL_MODE`), structure vitrine (`APP_DEMO_SHOWCASE=true`), alertes « à relire » de la cohorte | en cours |
 
 ### Étape 37 en bref
 
@@ -42,6 +43,16 @@ Branche en cours, dans les deux dépôts : **`refonte/37-langues`**.
   pas un pays) ; suggestion sur les pages d'accès selon la langue du navigateur.
 - Ajouter une langue : `messages_<code>.properties` et le code dans `Languages.java` (serveur) ;
   `<code>.json` et une ligne dans `LANGUAGES` de `i18n.ts` (front).
+
+## Décidé le 6 décembre 2026
+
+- L'étape 21 (Messages à la Slack) est mise de côté : un confort, pas un besoin. Priorité à ce qui rend
+  JAPPO utilisable en vrai.
+- Phase 3 lancée : **page d'accueil publique** d'abord (puis console de la plateforme, puis paiement).
+  Direction : paysage peint, lagon et baobabs (`JAPPO/inspirations/lagon-baobabs.png`), vraies captures
+  du produit (`JAPPO/inspirations/captures/`, script `captures-vitrine.mjs`).
+- Structure vitrine : base `jappo_vitrine` à créer par un compte MySQL root (le compte `jappo` n'en a pas
+  le droit), puis lancer le back-end avec `DB_NAME=jappo_vitrine APP_DEMO_SHOWCASE=true`.
 
 ## La suite, dans l'ordre
 
