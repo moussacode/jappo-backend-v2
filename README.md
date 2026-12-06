@@ -55,7 +55,8 @@ démarrage par `dotenv-java` depuis le dossier courant : lancer l'application de
 | `JWT_SECRET`, `JWT_EXPIRATION` | oui | secret Base64 (256 bits min.), durée en ms |
 | `APP_FRONTEND_URL` | non | défaut `http://localhost:4200` (liens des emails, CORS, retours PayDunya) |
 | `APP_BACKEND_PUBLIC_URL` | non | défaut `http://localhost:8080` (notification IPN PayDunya) |
-| `MAIL_USERNAME`, `MAIL_PASSWORD` | oui | SMTP Gmail (mot de passe d'application) |
+| `MAIL_MODE` | non | `terminal` (défaut : emails affichés dans le terminal, rien ne part) ou `smtp` |
+| `MAIL_USERNAME`, `MAIL_PASSWORD` | si `smtp` | SMTP Gmail (mot de passe d'application) |
 | `GOOGLE_CLIENT_ID` | oui | connexion Google |
 | `AI_ORCHESTRATOR_URL`, `AI_API_KEY`, `AI_TIMEOUT` | oui | service `jappo-ai` ; `AI_API_KEY` identique des deux côtés |
 | `LIVEKIT_API_KEY`, `LIVEKIT_API_SECRET`, `LIVEKIT_HOST` | oui | visio (LiveKit Cloud) |

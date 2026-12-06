@@ -83,7 +83,9 @@ la plateforme, paiement, coach indépendant, rôle bailleur, réseaux de structu
 
 - Tout lancer : `start-jappo.cmd` dans le dossier `JAPPO` (voir `LANCER-JAPPO.md`).
 - MySQL : service `MySQL84`, **port 3307** (le 3306 est un autre serveur, piège connu).
-- Base de la refonte : `jappo_v2`. Lancer le back-end avec `MAIL_USERNAME= DB_NAME=jappo_v2`.
+- Base de la refonte : `jappo_v2`. Lancer le back-end avec `DB_NAME=jappo_v2`.
+  Emails : `MAIL_MODE=terminal` par défaut, ils s'affichent dans le terminal du back-end (liens
+  compris) et rien ne part ; `MAIL_MODE=smtp` pour les envoyer vraiment.
   Ne pas modifier les données de démo sans le dire.
 - Tests du back-end : `./mvnw test` (environ 96 tests). Ils vident la base `jappo_schema_gen`, qui ne
   contient que des comptes `@jappo.test`.
