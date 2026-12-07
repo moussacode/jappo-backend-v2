@@ -62,13 +62,13 @@ public final class AuthDtos {
     }
 
     public record MeResponse(UUID id, String email, String firstName, String lastName, String locale,
-                             boolean emailVerified, boolean superAdmin, Instant createdAt,
+                             boolean emailVerified, boolean superAdmin, PlatformRole platformRole, Instant createdAt,
                              List<MembershipResponse> memberships) {
         public static MeResponse of(MeService.Me me) {
             UserAccount u = me.user();
             return new MeResponse(u.getId(), u.getEmail(), u.getFirstName(), u.getLastName(), u.getLocale(),
                     u.getEmailVerifiedAt() != null, u.getPlatformRole() == PlatformRole.SUPER_ADMIN,
-                    u.getCreatedAt(), me.memberships().stream().map(MembershipResponse::of).toList());
+                    u.getPlatformRole(), u.getCreatedAt(), me.memberships().stream().map(MembershipResponse::of).toList());
         }
     }
 }

@@ -72,7 +72,7 @@ public class SecurityConfig implements WebMvcConfigurer {
                         .requestMatchers(HttpMethod.GET, PUBLIC_GET).permitAll()
                         // Poignée de main WebSocket : l'authentification se fait à la connexion STOMP.
                         .requestMatchers("/ws", "/ws/**").permitAll()
-                        .requestMatchers("/api/v1/admin/**").hasRole("SUPER_ADMIN")
+                        .requestMatchers("/api/v1/admin/**").hasAnyRole("SUPER_ADMIN", "SUPPORT")
                         .anyRequest().authenticated())
                 .exceptionHandling(e -> e
                         .authenticationEntryPoint((req, res, ex) ->

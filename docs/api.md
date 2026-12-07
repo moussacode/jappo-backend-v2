@@ -59,6 +59,7 @@ Sources : `docs/produit.md` (rôles, parcours, droits) et `docs/modele-donnees.m
 | **E·c** | Entrepreneur ayant une participation dans la **cohorte concernée** |
 | **M** | Tout membre actif de la structure |
 | **SA** | Super-admin de la plateforme |
+| **SP** | Support de la plateforme (étape 39) |
 
 L'admin peut tout ce que peut un coach : partout où figure **C·c**, l'admin est aussi autorisé.
 
@@ -540,17 +541,31 @@ Précisions (étape 10) :
   10 minutes d'attente, et tout ce qui arrive entre-temps part dans le même email.
 - Préférences : `GET/PUT /me/notification-preferences`, par type, « dans JAPPO » et « par email ».
 
-### 8.11 Super-admin (préfixe `/api/v1/admin`)
+### 8.11 Console de la plateforme (étape 39, préfixe `/api/v1/admin`)
+
+Réservée à l'équipe de la plateforme : **SA** (super-admin) et **SP** (support, rôle `SUPPORT` de
+`user_account.platform_role`). Lectures en SQL direct à travers toutes les structures, mais seulement
+des comptes, des structures et des chiffres : **aucun contenu d'accompagnement** (décision D9).
+Chaque action est notée au journal `platform_audit` (qui, quoi, cible, motif).
 
 | Méthode | Chemin | Droits | Rôle |
 |---|---|---|---|
-| GET | `/organizations` | SA | Structures, filtres `q`, `suspended` ; tri `name`, `createdAt` |
-| GET | `/organizations/{id}` | SA | Fiche : plan, nombre de membres, de cohortes, consommation IA (**aucun contenu d'accompagnement**) |
-| POST | `/organizations/{id}/suspend`, `/reactivate` | SA | Suspendre, réactiver |
-| GET, POST | `/plans` | SA | Plans |
-| PATCH | `/plans/{id}` | SA | Modifier un plan |
-| POST | `/plans/{id}/archive` | SA | Archiver un plan |
-| PUT | `/organizations/{id}/subscription` | SA | Attribuer un plan à la main (`source = ADMINISTRATION`) |
+| GET | `/overview` | SA, SP | Structures (suspendues, nouvelles sur 30 jours, sans connexion d'un membre depuis 30 jours), comptes (actifs sur 7 et 30 jours, nouveaux), séances du mois, jetons d'IA du mois (mois civil à Dakar) |
+| GET | `/organizations?q=` | SA, SP | Les 200 plus récentes : admin et son email, membres, programmes, projets, dernière connexion d'un membre |
+| GET | `/organizations/{id}` | SA, SP | Profil, chiffres, membres (nom, email, rôle, dernière connexion), 20 dernières actions de la console |
+| POST | `/organizations/{id}/suspend` | SA | Motif obligatoire (`reason`, 500 caractères) ; les membres reçoivent 403 `ORGANIZATION_SUSPENDED` |
+| POST | `/organizations/{id}/reactivate` | SA | Motif facultatif |
+| GET | `/accounts?q=` | SA, SP | Les 50 plus récents ; nom ou email |
+| GET | `/accounts/{id}` | SA, SP | Compte, structures et rôles, 20 dernières actions de la console |
+| POST | `/accounts/{id}/password-reset` | SA, SP | Lien pour un nouveau mot de passe, dans la langue de la personne ; 409 `ACCOUNT_BLOCKED` |
+| POST | `/accounts/{id}/verification` | SA, SP | Renvoyer l'email de vérification ; 409 `NOTHING_TO_VERIFY` si déjà vérifié ou bloqué |
+| POST | `/accounts/{id}/block`, `/unblock` | SA | Bloquer (motif obligatoire ; sessions coupées) ou débloquer. Pas soi-même (403) ; un membre de l'équipe est d'abord retiré de l'équipe (409 `PLATFORM_STAFF`) |
+| PUT | `/accounts/{id}/platform-role` | SA | `{role: USER, SUPPORT ou SUPER_ADMIN, reason?}` ; pas soi-même ; 409 `LAST_SUPER_ADMIN` |
+| GET | `/team` | SA, SP | Les comptes de l'équipe |
+| GET | `/audit?page=` | SA, SP | Journal, par pages de 50 |
+
+Plus tard, avec le paiement : plans (`/plans`, archiver) et attribution d'un plan à la main
+(`PUT /organizations/{id}/subscription`, `source = ADMINISTRATION`).
 
 ### 8.12 Hors API métier
 

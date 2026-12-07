@@ -115,6 +115,15 @@ public class Organization extends BaseEntity {
         this.reviewDelayDays = (short) reviewDelayDays;
     }
 
+    /** Suspendue par la plateforme : ses membres ne peuvent plus y entrer (OrganizationContextFilter). */
+    public void suspend(Instant at) {
+        if (suspendedAt == null) suspendedAt = at;
+    }
+
+    public void reactivate() {
+        suspendedAt = null;
+    }
+
     public boolean isSuspended() {
         return suspendedAt != null;
     }

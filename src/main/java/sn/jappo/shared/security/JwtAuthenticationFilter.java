@@ -28,8 +28,8 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
         String header = request.getHeader(HttpHeaders.AUTHORIZATION);
         if (header != null && header.startsWith("Bearer ")) {
             authenticator.authenticate(header.substring(7)).ifPresent(user -> {
-                List<SimpleGrantedAuthority> authorities = user.isSuperAdmin()
-                        ? List.of(new SimpleGrantedAuthority("ROLE_SUPER_ADMIN"))
+                List<SimpleGrantedAuthority> authorities = user.isPlatformStaff()
+                        ? List.of(new SimpleGrantedAuthority("ROLE_" + user.platformRole().name()))
                         : List.of();
                 SecurityContextHolder.getContext().setAuthentication(
                         UsernamePasswordAuthenticationToken.authenticated(user, null, authorities));

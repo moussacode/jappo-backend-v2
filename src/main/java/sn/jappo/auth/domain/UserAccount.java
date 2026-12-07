@@ -99,6 +99,20 @@ public class UserAccount extends BaseEntity {
         this.platformRole = PlatformRole.SUPER_ADMIN;
     }
 
+    public void setPlatformRole(PlatformRole role) {
+        this.platformRole = role;
+    }
+
+    /** Compte bloqué par la plateforme : plus de connexion, sessions en cours coupées. */
+    public void disable(Instant at) {
+        this.disabledAt = at;
+        revokeAllTokens();
+    }
+
+    public void enable() {
+        this.disabledAt = null;
+    }
+
     public boolean isActive() {
         return disabledAt == null;
     }
@@ -113,4 +127,5 @@ public class UserAccount extends BaseEntity {
     public String getLocale() { return locale; }
     public int getTokenVersion() { return tokenVersion; }
     public Instant getLastLoginAt() { return lastLoginAt; }
+    public Instant getDisabledAt() { return disabledAt; }
 }

@@ -7,6 +7,7 @@ import org.springframework.data.jpa.repository.Query;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
+import sn.jappo.shared.security.PlatformRole;
 import java.util.UUID;
 
 /** Dépôts du module d'authentification (tables globales, hors structure). */
@@ -21,6 +22,8 @@ public final class AuthRepositories {
         Optional<UserAccount> findByGoogleSubject(String subject);
 
         boolean existsByEmail(String email);
+
+        long countByPlatformRole(PlatformRole role);
     }
 
     public interface RefreshTokenRepository extends JpaRepository<RefreshToken, UUID> {

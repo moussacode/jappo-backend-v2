@@ -20,7 +20,8 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Optional;
-import java.util.UUID;
+import java.util.UUID;
+
 import sn.jappo.shared.i18n.Messages;
 import sn.jappo.shared.i18n.Languages;
 import sn.jappo.shared.mail.MailText;
@@ -175,12 +176,29 @@ public class AuthService {
         String normalized = UserAccount.normalizeEmail(email);
         rateLimiter.check("forgot:email:" + normalized, 3, Duration.ofHours(1));
         rateLimiter.check("forgot:ip:" + client.ip(), 10, Duration.ofHours(1));
-        users.findByEmail(normalized).filter(UserAccount::isActive).ifPresent(user -> {
-            String token = createOneTimeToken(user.getId(), OneTimeToken.Purpose.PASSWORD_RESET, RESET_TTL);
-            String lang = Languages.current();
-            mailer.send(user.getEmail(), Messages.in(lang, "mail.passwordReset.subject"),
-                    MailText.body(lang, user.getFirstName(), "mail.passwordReset.body", "url", properties.frontendUrl(), "token", token));
-        });
+        users.findByEmail(normalized).filter(UserAccount::isActive).ifPresent(user -> sendPasswordReset(user, Languages.current()));
+    }
+
+    /**
+     * Envoyés par l'équipe de la plateforme (console) : lien de mot de passe ou de vérification, dans la
+     * langue de la personne. Faux si le compte est bloqué (ou déjà vérifié, pour la vérification).
+     */
+    @Transactional
+    public boolean sendPasswordResetFor(UUID userId) {
+        return users.findById(userId).filter(UserAccount::isActive)
+                .map(user -> { sendPasswordReset(user, Languages.orDefault(user.getLocale())); return true; }).orElse(false);
+    }
+
+    @Transactional
+    public boolean sendVerificationFor(UUID userId) {
+        return users.findById(userId).filter(u -> u.isActive() && u.getEmailVerifiedAt() == null)
+                .map(user -> { sendVerification(user, Languages.orDefault(user.getLocale())); return true; }).orElse(false);
+    }
+
+    private void sendPasswordReset(UserAccount user, String lang) {
+        String token = createOneTimeToken(user.getId(), OneTimeToken.Purpose.PASSWORD_RESET, RESET_TTL);
+        mailer.send(user.getEmail(), Messages.in(lang, "mail.passwordReset.subject"),
+                MailText.body(lang, user.getFirstName(), "mail.passwordReset.body", "url", properties.frontendUrl(), "token", token));
     }
 
     @Transactional
@@ -219,10 +237,13 @@ public class AuthService {
     }
 
     private void sendVerification(UserAccount user) {
+        sendVerification(user, Languages.current());
+    }
+
+    private void sendVerification(UserAccount user, String lang) {
         oneTimeTokens.findByUserIdAndPurposeAndConsumedAtIsNull(user.getId(), OneTimeToken.Purpose.EMAIL_VERIFICATION)
                 .forEach(t -> t.consume(clock.instant()));
         String token = createOneTimeToken(user.getId(), OneTimeToken.Purpose.EMAIL_VERIFICATION, VERIFICATION_TTL);
-        String lang = Languages.current();
         mailer.send(user.getEmail(), Messages.in(lang, "mail.verifyEmail.subject"),
                 MailText.body(lang, user.getFirstName(), "mail.verifyEmail.body", "url", properties.frontendUrl(), "token", token));
     }
