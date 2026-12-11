@@ -749,6 +749,24 @@ contenu des messages, seulement un lien vers l'échange. Messages de 4 000 carac
 | POST | `/orgs/{orgId}/inquiries/{id}/messages` | idem, 300 par heure | `{body}` → 204 ; la personne reçoit un email |
 | PUT | `/orgs/{orgId}/inquiries/{id}/blocked` | idem | `{blocked}` : la personne ne peut plus écrire (ou de nouveau) |
 
+### 8.22 Espace de l'entrepreneur (étape 46)
+
+Une personne connectée sans structure arrive sur `/moi` : ses séances, ses échanges, des coachs
+suggérés. Sa fiche projet (secteur, stade, besoins) est montrée au coach dans ses demandes : le
+champ `project` de `GET /orgs/{orgId}/inquiries` et du fil, `null` tant que la personne n'a pas
+répondu. Les réservations sont retrouvées par l'adresse email du compte, y compris celles faites
+avant d'avoir un compte (la connexion exige une adresse vérifiée).
+
+| Méthode | Route | Qui | Effet |
+|---|---|---|---|
+| GET | `/me/client-profile` | toute personne connectée | sa fiche projet ; `onboarded` faux tant qu'elle ne l'a pas enregistrée une fois |
+| PUT | `/me/client-profile` | idem | `{projectName, summary, sector, stage, needs[], city, countryCode}` ; codes : `sector` (AGRICULTURE, FOOD, TECH…), `stage` (IDEA, LAUNCH, GROWTH), `needs` = codes de spécialité, 3 au plus. 422 si un code est inconnu |
+| GET | `/me/bookings` | idem | ses réservations : offre, coach, créneau, `status`, `cancelledBy`, `cancellableUntil` (début − 24 h) |
+| POST | `/me/bookings/{id}/cancel` | idem | 204 ; 404 si la réservation n'est pas à son adresse, 409 `TOO_LATE` à moins de 24 h. Le coach est prévenu |
+| GET | `/me/favorite-coaches` | idem | les slugs des coachs gardés en favori |
+| PUT | `/me/favorite-coaches/{slug}` | idem | 204, sans effet si déjà en favori ; 404 si la page du coach n'est pas publiée |
+| DELETE | `/me/favorite-coaches/{slug}` | idem | 204 |
+
 ## 9. Correspondance écrans ↔ routes
 
 Chaque écran charge l'essentiel en **une** requête ; les panneaux en chargent une de plus.

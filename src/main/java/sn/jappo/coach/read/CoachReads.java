@@ -370,4 +370,71 @@ public class CoachReads {
                 """, Integer.class, organizationId.toString(), userId.toString());
         return n != null && n > 0;
     }
+
+    // ------------------------------------------------------------------ espace de l'entrepreneur (étape 46)
+
+    /** Une réservation vue par la personne inscrite, toutes structures confondues. */
+    public record ClientBooking(UUID id, UUID organizationId, String status, String cancelledBy, String offerSlug,
+                                String offerTitle, String offerKind, boolean online, String location, Instant startsAt,
+                                Instant endsAt, boolean slotCancelled, String coachSlug, String coachFirstName,
+                                String coachLastName, String activityName, boolean coachHasPhoto, Instant bookedAt) {
+    }
+
+    private static final String CLIENT_BOOKING = """
+            SELECT BIN_TO_UUID(b.id) AS id, BIN_TO_UUID(b.organization_id) AS org_id, b.status, b.cancelled_by,
+              f.slug AS offer_slug, f.title, f.kind, f.online, f.location, s.starts_at, s.ends_at,
+              s.cancelled_at IS NOT NULL AS slot_cancelled, b.created_at,
+              CASE WHEN p.published_at IS NOT NULL AND p.hidden_at IS NULL THEN p.slug END AS coach_slug,
+              o.name AS activity_name, o.logo_file_id IS NOT NULL AS has_photo,
+              (SELECT u.first_name FROM member m JOIN user_account u ON u.id = m.user_id
+                 WHERE m.organization_id = o.id AND m.role = 'ADMIN' AND m.removed_at IS NULL
+                 ORDER BY m.joined_at LIMIT 1) AS first_name,
+              (SELECT u.last_name FROM member m JOIN user_account u ON u.id = m.user_id
+                 WHERE m.organization_id = o.id AND m.role = 'ADMIN' AND m.removed_at IS NULL
+                 ORDER BY m.joined_at LIMIT 1) AS last_name
+            FROM offer_booking b
+              JOIN offer_slot s ON s.id = b.slot_id
+              JOIN coach_offer f ON f.id = b.offer_id
+              JOIN organization o ON o.id = b.organization_id
+              LEFT JOIN coach_profile p ON p.organization_id = b.organization_id
+            WHERE b.email = ?
+            """;
+
+    /** Les réservations prises avec cette adresse, avec ou sans compte (300 au plus). */
+    public List<ClientBooking> clientBookings(String email) {
+        return jdbc.query(CLIENT_BOOKING + " ORDER BY s.starts_at DESC LIMIT 300", (rs, i) -> clientBooking(rs), email);
+    }
+
+    /** Une réservation, si elle a été prise avec cette adresse. */
+    public Optional<BookingRef> bookingOfEmail(UUID bookingId, String email) {
+        return jdbc.query("""
+                SELECT BIN_TO_UUID(id) AS id, BIN_TO_UUID(organization_id) AS org_id FROM offer_booking
+                WHERE id = UUID_TO_BIN(?) AND email = ?
+                """, (rs, i) -> new BookingRef(UUID.fromString(rs.getString("id")), UUID.fromString(rs.getString("org_id"))),
+                bookingId.toString(), email).stream().findFirst();
+    }
+
+    private static ClientBooking clientBooking(ResultSet rs) throws SQLException {
+        return new ClientBooking(UUID.fromString(rs.getString("id")), UUID.fromString(rs.getString("org_id")),
+                rs.getString("status"), rs.getString("cancelled_by"), rs.getString("offer_slug"), rs.getString("title"),
+                rs.getString("kind"), rs.getBoolean("online"), rs.getString("location"),
+                rs.getTimestamp("starts_at").toInstant(), rs.getTimestamp("ends_at").toInstant(),
+                rs.getBoolean("slot_cancelled"), rs.getString("coach_slug"), rs.getString("first_name"),
+                rs.getString("last_name"), rs.getString("activity_name"), rs.getBoolean("has_photo"),
+                rs.getTimestamp("created_at").toInstant());
+    }
+
+    /** L'identifiant du profil d'un coach publié, d'après son adresse. */
+    public Optional<UUID> publishedProfileId(String slug) {
+        return jdbc.query("SELECT BIN_TO_UUID(p.id) AS id " + COACH_FROM + " AND p.slug = ?",
+                (rs, i) -> UUID.fromString(rs.getString("id")), slug).stream().findFirst();
+    }
+
+    /** Les coachs favoris d'une personne encore visibles, les plus récents d'abord. */
+    public List<String> favoriteSlugs(UUID userId) {
+        return jdbc.query("SELECT p.slug " + COACH_FROM.replace("FROM coach_profile p",
+                        "FROM client_favorite fav JOIN coach_profile p ON p.id = fav.coach_profile_id")
+                        + " AND fav.user_id = UUID_TO_BIN(?) ORDER BY fav.created_at DESC",
+                (rs, i) -> rs.getString("slug"), userId.toString());
+    }
 }

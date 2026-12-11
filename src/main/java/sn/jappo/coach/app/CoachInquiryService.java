@@ -9,6 +9,8 @@ import org.springframework.transaction.support.TransactionTemplate;
 import sn.jappo.coach.domain.CoachConversation;
 import sn.jappo.coach.domain.CoachConversation.Side;
 import sn.jappo.coach.domain.CoachMessage;
+import sn.jappo.coach.domain.ClientProfile;
+import sn.jappo.coach.domain.CoachRepositories.ClientProfileRepository;
 import sn.jappo.coach.domain.CoachRepositories.CoachConversationRepository;
 import sn.jappo.coach.domain.CoachRepositories.CoachMessageRepository;
 import sn.jappo.coach.read.CoachReads;
@@ -32,6 +34,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Collectors;
 import java.util.function.Supplier;
 
 /**
@@ -50,11 +53,13 @@ public class CoachInquiryService {
     }
 
     /** Une conversation vue du coach, avec la personne en face. */
-    public record CoachSide(CoachConversation conversation, Person person) {
+    /** Vue du coach : la conversation, la personne et sa fiche projet (si elle l'a remplie). */
+    public record CoachSide(CoachConversation conversation, Person person, ClientProfile profile) {
     }
 
     private final CoachConversationRepository conversations;
     private final CoachMessageRepository messages;
+    private final ClientProfileRepository profiles;
     private final CoachReads reads;
     private final OrganizationService organizations;
     private final Mailer mailer;
@@ -63,11 +68,13 @@ public class CoachInquiryService {
     private final TransactionTemplate transaction;
     private final Clock clock;
 
-    public CoachInquiryService(CoachConversationRepository conversations, CoachMessageRepository messages, CoachReads reads,
+    public CoachInquiryService(CoachConversationRepository conversations, CoachMessageRepository messages,
+                               ClientProfileRepository profiles, CoachReads reads,
                                OrganizationService organizations, Mailer mailer, RateLimiter rateLimiter,
                                AppProperties properties, PlatformTransactionManager transactionManager, Clock clock) {
         this.conversations = conversations;
         this.messages = messages;
+        this.profiles = profiles;
         this.reads = reads;
         this.organizations = organizations;
         this.mailer = mailer;
@@ -118,8 +125,11 @@ public class CoachInquiryService {
     public List<CoachSide> inbox() {
         coachSpace();
         List<CoachConversation> all = conversations.findAllByOrderByLastMessageAtDesc();
-        Map<UUID, Person> people = reads.people(all.stream().map(CoachConversation::getUserId).toList());
-        return all.stream().map(c -> new CoachSide(c, people.get(c.getUserId()))).toList();
+        List<UUID> userIds = all.stream().map(CoachConversation::getUserId).toList();
+        Map<UUID, Person> people = reads.people(userIds);
+        Map<UUID, ClientProfile> fiches = userIds.isEmpty() ? Map.of()
+                : profiles.findByUserIdIn(userIds).stream().collect(Collectors.toMap(ClientProfile::getUserId, f -> f));
+        return all.stream().map(c -> new CoachSide(c, people.get(c.getUserId()), fiches.get(c.getUserId()))).toList();
     }
 
     @Transactional(readOnly = true)
@@ -134,7 +144,8 @@ public class CoachInquiryService {
         CoachConversation conversation = conversations.findById(conversationId).orElseThrow(ApiException::notFound);
         conversation.read(Side.COACH, clock.instant());
         Person person = reads.people(Set.of(conversation.getUserId())).get(conversation.getUserId());
-        return new Thread<>(new CoachSide(conversation, person), history(conversationId));
+        ClientProfile fiche = profiles.findByUserId(conversation.getUserId()).orElse(null);
+        return new Thread<>(new CoachSide(conversation, person, fiche), history(conversationId));
     }
 
     @Transactional

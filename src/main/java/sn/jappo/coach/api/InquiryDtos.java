@@ -4,6 +4,7 @@ import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
 import sn.jappo.coach.app.CoachInquiryService;
 import sn.jappo.coach.app.CoachInquiryService.CoachSide;
+import sn.jappo.coach.domain.ClientProfile;
 import sn.jappo.coach.domain.CoachConversation;
 import sn.jappo.coach.domain.CoachMessage;
 import sn.jappo.coach.read.CoachReads.ClientConversation;
@@ -55,16 +56,27 @@ public final class InquiryDtos {
         }
     }
 
-    /** Vue du coach : la personne en face. */
+    /** La fiche projet de la personne, telle qu'elle l'a remplie (étape 46). */
+    public record ProjectResponse(String projectName, String summary, String sector, String stage, List<String> needs,
+                                  String city, String countryCode) {
+        static ProjectResponse of(ClientProfile f) {
+            if (f == null || f.getOnboardedAt() == null) return null;
+            return new ProjectResponse(f.getProjectName(), f.getSummary(), f.getSector() == null ? null : f.getSector().name(),
+                    f.getStage() == null ? null : f.getStage().name(), f.getNeeds(), f.getCity(), f.getCountryCode());
+        }
+    }
+
+    /** Vue du coach : la personne en face et sa fiche projet (`project` nul si elle ne l'a pas remplie). */
     public record CoachConversationResponse(UUID id, UUID userId, String firstName, String lastName, String email,
                                             Instant lastMessageAt, String lastAuthor, String lastPreview, boolean unread,
-                                            boolean blocked, Instant createdAt) {
+                                            boolean blocked, Instant createdAt, ProjectResponse project) {
         static CoachConversationResponse of(CoachSide s) {
             CoachConversation c = s.conversation();
             Person p = s.person();
             return new CoachConversationResponse(c.getId(), c.getUserId(), p == null ? null : p.firstName(),
                     p == null ? null : p.lastName(), p == null ? null : p.email(), c.getLastMessageAt(), c.getLastAuthor().name(),
-                    c.getLastPreview(), c.unreadFor(CoachConversation.Side.COACH), c.isBlocked(), c.getCreatedAt());
+                    c.getLastPreview(), c.unreadFor(CoachConversation.Side.COACH), c.isBlocked(), c.getCreatedAt(),
+                    ProjectResponse.of(s.profile()));
         }
     }
 

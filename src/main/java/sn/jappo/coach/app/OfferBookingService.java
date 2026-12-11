@@ -140,7 +140,17 @@ public class OfferBookingService {
     /** Annulation par la personne, jusqu'à 24 h avant ; la place se libère. */
     public BookingView cancelByToken(String token) {
         rateLimiter.check("offer-booking-cancel:" + SecureTokens.hash(token == null ? "" : token), 10, Duration.ofHours(1));
-        CoachReads.BookingRef ref = ref(token);
+        return cancelByBooker(ref(token));
+    }
+
+    /** Annulation depuis l'espace de la personne inscrite : la réservation a été prise avec son adresse. */
+    public BookingView cancelMine(UUID bookingId, String email) {
+        rateLimiter.check("offer-booking-cancel:" + email, 20, Duration.ofHours(1));
+        String address = email == null ? "" : email.strip().toLowerCase(Locale.ROOT);
+        return cancelByBooker(reads.bookingOfEmail(bookingId, address).orElseThrow(ApiException::notFound));
+    }
+
+    private BookingView cancelByBooker(CoachReads.BookingRef ref) {
         BookingView view = inSpace(ref.organizationId(), () -> {
             OfferBooking booking = bookings.findById(ref.id()).orElseThrow(ApiException::notFound);
             if (!booking.isConfirmed()) return view(booking, null);

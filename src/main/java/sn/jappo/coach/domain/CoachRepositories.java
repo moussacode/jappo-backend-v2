@@ -76,4 +76,14 @@ public final class CoachRepositories {
     public interface CoachMessageRepository extends JpaRepository<CoachMessage, UUID> {
         List<CoachMessage> findTop300ByConversationIdOrderByCreatedAtDescIdDesc(UUID conversationId);
     }
+
+    public interface ClientProfileRepository extends JpaRepository<ClientProfile, UUID> {
+        Optional<ClientProfile> findByUserId(UUID userId);
+
+        List<ClientProfile> findByUserIdIn(Collection<UUID> userIds);
+    }
+
+    public interface ClientFavoriteRepository extends JpaRepository<ClientFavorite, UUID> {
+        Optional<ClientFavorite> findByUserIdAndCoachProfileId(UUID userId, UUID coachProfileId);
+    }
 }
