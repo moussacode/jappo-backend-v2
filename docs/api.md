@@ -656,6 +656,21 @@ l'admin. Il fait donc tout ce que fait une structure (programmes, cohortes, séa
 - `GET /me` : chaque appartenance porte `organizationType`, pour afficher « Coach indépendant ».
 - Le type `COACH` ne se choisit ni ne se quitte dans le profil de la structure.
 
+### 8.17 Profil public d'un coach (étape 42)
+
+| Méthode | Route | Qui | Effet |
+|---|---|---|---|
+| GET | `/orgs/{orgId}/coach-profile` | admin d'un espace `COACH` | le profil, ou un brouillon (`saved: false`) tiré de l'espace ; 404 dans une structure classique. Donne aussi `specialityOptions` et `languageOptions` |
+| PUT | `/orgs/{orgId}/coach-profile` | admin d'un espace `COACH` | tout le profil : `slug`, `headline`, `bio`, `city`, `countryCode`, `specialities` (5 au plus), `languages`, `online`, `onsite`, `whatsapp`, `linkedinUrl`, `published` |
+| GET | `/public/coaches/{slug}` | public | la page du coach ; 404 si non publiée, masquée ou espace suspendu |
+| GET | `/public/coaches/{slug}/photo` | public | la photo : le logo de l'espace |
+
+- `slug` : minuscules, chiffres et tirets, 3 à 60 caractères, unique sur la plateforme (409 `SLUG_TAKEN`).
+- Publier demande une accroche, une spécialité et au moins un format (en ligne, présentiel).
+- Spécialités : `IDEATION`, `BUSINESS_MODEL`, `MARKETING`, `SALES`, `FINANCE`, `FUNDRAISING`, `LEGAL`,
+  `DIGITAL`, `PRODUCT`, `PITCH`, `LEADERSHIP`, `HR`, `IMPACT`, `AGRIBUSINESS`. Langues : `fr`, `en`,
+  `wo`, `ff`, `ar`, `pt`, `es`, `mg`, `sw`.
+
 ## 9. Correspondance écrans ↔ routes
 
 Chaque écran charge l'essentiel en **une** requête ; les panneaux en chargent une de plus.

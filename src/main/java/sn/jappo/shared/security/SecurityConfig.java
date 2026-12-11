@@ -40,7 +40,7 @@ public class SecurityConfig implements WebMvcConfigurer {
             "/api/v1/support/contact",
     };
     private static final String[] PUBLIC_GET = {
-            "/api/v1/invitations/*", "/api/v1/meeting-links/*", "/api/v1/plans", "/actuator/health", "/actuator/health/*",
+            "/api/v1/invitations/*", "/api/v1/meeting-links/*", "/api/v1/plans", "/api/v1/public/**", "/actuator/health", "/actuator/health/*",
             "/api/v1/openapi.json", "/api/v1/openapi.json/**", "/swagger-ui/**", "/swagger-ui.html",
     };
 
