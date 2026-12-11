@@ -54,10 +54,10 @@ public final class AuthDtos {
     }
 
     public record MembershipResponse(UUID organizationId, String organizationName, String organizationSlug,
-                                     UUID memberId, MemberRole role, boolean organizationHasLogo) {
+                                     UUID memberId, MemberRole role, boolean organizationHasLogo, String organizationType) {
         static MembershipResponse of(AccountMemberships.Membership m) {
             return new MembershipResponse(m.organizationId(), m.organizationName(), m.organizationSlug(), m.memberId(), m.role(),
-                    m.organizationHasLogo());
+                    m.organizationHasLogo(), m.organizationType());
         }
     }
 

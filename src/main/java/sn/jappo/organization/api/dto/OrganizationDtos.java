@@ -32,7 +32,18 @@ public final class OrganizationDtos {
             @NotBlank @Size(max = 100) String lastName,
             @NotBlank @Email @Size(max = 254) String email,
             @NotBlank @Size(max = 128) String password,
-            @NotBlank @Size(max = 150) String organizationName) {
+            @Size(max = 150) String organizationName,
+            /** ORGANIZATION (défaut) : une structure ; COACH : l'espace d'un coach indépendant. */
+            SignupKind kind) {
+    }
+
+    public enum SignupKind { ORGANIZATION, COACH }
+
+    /** Espace coach d'une personne déjà inscrite ; nom facultatif (par défaut, son nom). */
+    public record CoachSpaceRequest(@Size(max = 150) String name) {
+    }
+
+    public record CoachSpaceResponse(UUID organizationId, String organizationSlug) {
     }
 
     public record OrganizationResponse(UUID id, String name, String slug, String description, String email, String phone,

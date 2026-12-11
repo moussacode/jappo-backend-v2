@@ -18,8 +18,11 @@ public class Organization extends BaseEntity {
 
     public static final int STALLED_MIN = 3, STALLED_MAX = 180, REVIEW_MIN = 1, REVIEW_MAX = 30;
 
-    /** Type de structure d'accompagnement (profil). */
-    public enum Type { INCUBATOR, ACCELERATOR, TIERS_LIEU, NGO, UNIVERSITY, PUBLIC, OTHER }
+    /**
+     * Type de structure d'accompagnement (profil). COACH : l'espace d'un coach indépendant, dont il est
+     * l'admin ; on n'y entre et n'en sort pas par le profil.
+     */
+    public enum Type { INCUBATOR, ACCELERATOR, TIERS_LIEU, NGO, UNIVERSITY, PUBLIC, OTHER, COACH }
 
     @Column(nullable = false, length = 150)
     private String name;
@@ -133,6 +136,7 @@ public class Organization extends BaseEntity {
     public String getDescription() { return description; }
     public String getEmail() { return email; }
     public Type getType() { return type; }
+    public boolean isCoachSpace() { return type == Type.COACH; }
     public Integer getFoundedYear() { return foundedYear == null ? null : foundedYear.intValue(); }
     public String getLinkedinUrl() { return linkedinUrl; }
     public String getAddress() { return address; }

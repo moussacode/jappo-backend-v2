@@ -11,8 +11,9 @@ import java.util.UUID;
  */
 public interface AccountMemberships {
 
+    /** {@code organizationType} : code du type de structure (COACH : espace d'un coach indépendant), ou null. */
     record Membership(UUID organizationId, String organizationName, String organizationSlug, UUID memberId, MemberRole role,
-                      boolean organizationHasLogo) {
+                      boolean organizationHasLogo, String organizationType) {
     }
 
     /** Ses adhésions actives, dans des structures non suspendues, par nom de structure. */

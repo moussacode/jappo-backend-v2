@@ -40,7 +40,8 @@ class MembershipsForAccount implements AccountMemberships {
                 .filter(m -> orgs.containsKey(m.getOrganizationId()))
                 .map(m -> {
                     Organization o = orgs.get(m.getOrganizationId());
-                    return new Membership(o.getId(), o.getName(), o.getSlug(), m.getId(), m.getRole(), o.getLogoFileId() != null);
+                    return new Membership(o.getId(), o.getName(), o.getSlug(), m.getId(), m.getRole(), o.getLogoFileId() != null,
+                            o.getType() == null ? null : o.getType().name());
                 })
                 .sorted(Comparator.comparing(Membership::organizationName, String.CASE_INSENSITIVE_ORDER))
                 .toList();

@@ -64,7 +64,16 @@ public class OrganizationService {
      * structure créée est supprimée. À appeler hors transaction.
      */
     public Organization createWithAdmin(String name, UUID adminUserId) {
-        Organization organization = transaction.execute(s -> organizations.save(withLanguage(new Organization(name, uniqueSlug(name)))));
+        return createWithAdmin(name, null, adminUserId);
+    }
+
+    /** {@code type} COACH : l'espace d'un coach indépendant (étape 41). */
+    public Organization createWithAdmin(String name, Organization.Type type, UUID adminUserId) {
+        Organization organization = transaction.execute(s -> {
+            Organization created = withLanguage(new Organization(name, uniqueSlug(name)));
+            if (type != null) created.updateDetails(type, null, null, null);
+            return organizations.save(created);
+        });
         try {
             TenantContext.callAs(organization.getId(), () ->
                     transaction.execute(s -> members.save(new Member(adminUserId, MemberRole.ADMIN, clock.instant()))));
@@ -102,7 +111,7 @@ public class OrganizationService {
                 or(update.city(), organization.getCity()),
                 timezone);
         organization.updateDetails(
-                update.type() == null ? organization.getType() : type(update.type()),
+                update.type() == null || organization.isCoachSpace() ? organization.getType() : type(update.type()),
                 update.foundedYear() == null ? organization.getFoundedYear() : foundedYear(update.foundedYear()),
                 or(update.linkedinUrl(), organization.getLinkedinUrl()),
                 or(update.address(), organization.getAddress()));
@@ -166,7 +175,9 @@ public class OrganizationService {
     private static Organization.Type type(String value) {
         if (value.isBlank()) return null;
         try {
-            return Organization.Type.valueOf(value);
+            Organization.Type type = Organization.Type.valueOf(value);
+            if (type == Organization.Type.COACH) throw new IllegalArgumentException("COACH");
+            return type;
         } catch (IllegalArgumentException e) {
             throw ApiException.invalid("type", "UNKNOWN_TYPE", "error.organization.type");
         }

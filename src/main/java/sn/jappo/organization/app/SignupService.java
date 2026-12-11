@@ -1,5 +1,6 @@
 package sn.jappo.organization.app;
 
+import sn.jappo.organization.domain.Organization;
 import org.springframework.stereotype.Service;
 import sn.jappo.auth.app.AuthService.ClientInfo;
 import sn.jappo.auth.app.AuthService.NewAccount;
@@ -16,7 +17,8 @@ import java.util.UUID;
 @Service
 public class SignupService {
 
-    public record SignupCommand(String firstName, String lastName, String email, String password, String organizationName) {
+    public record SignupCommand(String firstName, String lastName, String email, String password, String organizationName,
+                                boolean coach) {
     }
 
     private final AuthService auth;
@@ -27,6 +29,11 @@ public class SignupService {
         this.organizations = organizations;
     }
 
+    /** Nom de l'espace d'un coach : celui qu'il a choisi, sinon son nom. */
+    public static String coachSpaceName(String chosen, String firstName, String lastName) {
+        return chosen == null || chosen.isBlank() ? (firstName.strip() + " " + lastName.strip()).strip() : chosen.strip();
+    }
+
     /** Hors transaction : chaque étape a la sienne, et un échec annule ce qui a déjà été créé. */
     public void signup(SignupCommand command, ClientInfo client) {
         Optional<UUID> account = auth.register(
@@ -34,7 +41,12 @@ public class SignupService {
         if (account.isEmpty()) return;
         UUID userId = account.get();
         try {
-            organizations.createWithAdmin(command.organizationName(), userId);
+            if (command.coach()) {
+                organizations.createWithAdmin(coachSpaceName(command.organizationName(), command.firstName(), command.lastName()),
+                        Organization.Type.COACH, userId);
+            } else {
+                organizations.createWithAdmin(command.organizationName(), userId);
+            }
         } catch (RuntimeException e) {
             auth.discardRegistration(userId);
             throw e;

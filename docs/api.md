@@ -643,6 +643,19 @@ super-admin) la voit. L'admin d'une structure ne voit pas les demandes de ses me
 | PUT | `/admin/support/{id}/assignee` | équipe | `{assigneeId}` (un membre de l'équipe, ou null) |
 | PUT | `/admin/support/{id}/status` | équipe | `OPEN`, `IN_PROGRESS`, `WAITING`, `RESOLVED` |
 
+### 8.16 Coach indépendant (étape 41)
+
+Un coach indépendant n'a pas de rôle à part : c'est une structure de type `COACH` dont il est
+l'admin. Il fait donc tout ce que fait une structure (programmes, cohortes, séances, rapports).
+
+| Méthode | Route | Qui | Effet |
+|---|---|---|---|
+| POST | `/auth/signup` | public | `kind` : `ORGANIZATION` (défaut) ou `COACH`. Pour `COACH`, `organizationName` est facultatif (par défaut prénom et nom) |
+| POST | `/coach-space` | connecté | `{name}` facultatif : un compte existant (coach d'une structure, par exemple) ouvre son propre espace ; 409 `COACH_SPACE_EXISTS` s'il en a déjà un. Rend `{organizationId, organizationSlug}` |
+
+- `GET /me` : chaque appartenance porte `organizationType`, pour afficher « Coach indépendant ».
+- Le type `COACH` ne se choisit ni ne se quitte dans le profil de la structure.
+
 ## 9. Correspondance écrans ↔ routes
 
 Chaque écran charge l'essentiel en **une** requête ; les panneaux en chargent une de plus.
