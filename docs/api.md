@@ -623,6 +623,26 @@ audiences se calculent : rien à tenir à jour quand un projet entre ou sort d'u
 
 ---
 
+### 8.15 Support (étape 40)
+
+Une demande d'aide n'appartient à aucune structure : seule l'équipe de la plateforme (support,
+super-admin) la voit. L'admin d'une structure ne voit pas les demandes de ses membres.
+
+| Méthode | Route | Qui | Effet |
+|---|---|---|---|
+| POST | `/support/requests` | connecté | catégorie (`QUESTION`, `BUG`, `ACCOUNT`, `BILLING`, `SUGGESTION`, `OTHER`), sujet, description ; l'écran ajoute la structure et la page ouvertes. Email à l'équipe |
+| POST | `/support/contact` | public | même chose sans compte (nom, email, langue). Limité par IP et par email ; réponses par email |
+| GET | `/support/requests` | connecté | mes demandes |
+| GET | `/support/requests/{id}` | demandeur | la demande et son fil, sans les notes internes (404 pour une autre personne) |
+| POST | `/support/requests/{id}/messages` | demandeur | répondre ; une demande réglée ou en attente revient à l'équipe |
+| POST | `/support/requests/{id}/resolve` | demandeur | « mon problème est réglé » |
+| GET | `/admin/support?status=&mine=&q=` | équipe | file : sans `status`, tout sauf `RESOLVED` |
+| GET | `/admin/support/count` | équipe | nombre de demandes `OPEN` |
+| GET | `/admin/support/{id}` | équipe | la demande et tout son fil, notes internes comprises |
+| POST | `/admin/support/{id}/messages` | équipe | `{body, internal}` : réponse (email à la personne, état `WAITING`) ou note interne |
+| PUT | `/admin/support/{id}/assignee` | équipe | `{assigneeId}` (un membre de l'équipe, ou null) |
+| PUT | `/admin/support/{id}/status` | équipe | `OPEN`, `IN_PROGRESS`, `WAITING`, `RESOLVED` |
+
 ## 9. Correspondance écrans ↔ routes
 
 Chaque écran charge l'essentiel en **une** requête ; les panneaux en chargent une de plus.
