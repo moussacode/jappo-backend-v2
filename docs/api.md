@@ -671,6 +671,26 @@ l'admin. Il fait donc tout ce que fait une structure (programmes, cohortes, séa
   `DIGITAL`, `PRODUCT`, `PITCH`, `LEADERSHIP`, `HR`, `IMPACT`, `AGRIBUSINESS`. Langues : `fr`, `en`,
   `wo`, `ff`, `ar`, `pt`, `es`, `mg`, `sw`.
 
+### 8.18 Offres et créneaux d'un coach (étape 43)
+
+Une offre est un atelier en groupe (`WORKSHOP`), une séance individuelle (`ONE_TO_ONE`, toujours une
+place) ou un programme (`PROGRAM`, dont les créneaux sont les dates de démarrage). Elle naît en
+brouillon (`DRAFT`), se publie (`PUBLISHED`) ou s'archive (`ARCHIVED`). Le prix est affiché, pas
+encore payé ; null ou 0 : gratuit. Heures en UTC.
+
+| Méthode | Route | Qui | Effet |
+|---|---|---|---|
+| GET | `/orgs/{orgId}/offers` | admin d'un espace `COACH` | les offres, avec `upcomingSlots` et `nextAt` |
+| POST | `/orgs/{orgId}/offers` | idem | `{kind, title, summary, description, online, location, durationMinutes, priceAmount, currency, capacity}` ; `location` obligatoire hors ligne ; `slug` tiré du titre |
+| GET, PUT | `/orgs/{orgId}/offers/{id}` | idem | l'offre et tous ses créneaux ; PUT : mêmes champs sauf `kind`. Les créneaux à venir suivent `capacity` (jamais sous les places prises) |
+| PUT | `/orgs/{orgId}/offers/{id}/status` | idem | `{status}` |
+| POST | `/orgs/{orgId}/offers/{id}/slots` | idem | `{startsAt: [...]}`, 52 au plus, dans le futur ; la fin vient de la durée ; un début déjà présent est ignoré |
+| DELETE | `/orgs/{orgId}/offers/{id}/slots/{slotId}` | idem | supprimé s'il est vide, annulé sinon |
+| GET | `/public/offers/{slug}` | public | l'offre publiée, son coach (`coach.slug` nul si sa page n'est pas publiée) et ses créneaux à venir avec `seatsLeft` |
+
+`GET /public/coaches/{slug}` donne aussi `offers` : ses offres publiées, avec `nextAt` (prochaine date
+où il reste de la place).
+
 ## 9. Correspondance écrans ↔ routes
 
 Chaque écran charge l'essentiel en **une** requête ; les panneaux en chargent une de plus.

@@ -1,0 +1,105 @@
+package sn.jappo.coach.api;
+
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.validation.Valid;
+import org.springframework.http.HttpStatus;
+import org.springframework.web.bind.annotation.DeleteMapping;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.ResponseStatus;
+import org.springframework.web.bind.annotation.RestController;
+import sn.jappo.coach.api.OfferDtos.OfferRequest;
+import sn.jappo.coach.api.OfferDtos.OfferResponse;
+import sn.jappo.coach.api.OfferDtos.SlotsRequest;
+import sn.jappo.coach.api.OfferDtos.StatusRequest;
+import sn.jappo.coach.app.CoachOfferService;
+import sn.jappo.coach.domain.CoachOffer;
+import sn.jappo.shared.error.ApiException;
+import sn.jappo.shared.security.Action;
+import sn.jappo.shared.security.Authorize;
+import sn.jappo.shared.web.Items;
+
+import java.time.Clock;
+import java.util.Locale;
+import java.util.UUID;
+
+/** Offres et créneaux du coach, dans son espace (étape 43). docs/api.md, § 8.18. */
+@Tag(name = "Coachs indépendants")
+@RestController
+@RequestMapping("/api/v1/orgs/{orgId}/offers")
+public class CoachOfferController {
+
+    private final CoachOfferService offers;
+    private final Clock clock;
+
+    public CoachOfferController(CoachOfferService offers, Clock clock) {
+        this.offers = offers;
+        this.clock = clock;
+    }
+
+    @Operation(summary = "Mes offres", description = "Admin d'un espace de coach. Sans les créneaux, avec leur nombre à venir.")
+    @Authorize(Action.ORGANIZATION_UPDATE)
+    @GetMapping
+    public Items<OfferResponse> list(@PathVariable UUID orgId) {
+        return new Items<>(offers.list().stream().map(v -> OfferResponse.of(v, clock.instant(), false)).toList());
+    }
+
+    @Operation(summary = "Créer une offre", description = "En brouillon.")
+    @Authorize(Action.ORGANIZATION_UPDATE)
+    @PostMapping
+    @ResponseStatus(HttpStatus.CREATED)
+    public OfferResponse create(@PathVariable UUID orgId, @Valid @RequestBody OfferRequest body) {
+        if (body.kind() == null) throw ApiException.invalid("kind", "REQUIRED", "error.offer.kind");
+        return OfferResponse.of(offers.create(body.kind(), details(body)), clock.instant(), true);
+    }
+
+    @Operation(summary = "Une offre et tous ses créneaux")
+    @Authorize(Action.ORGANIZATION_UPDATE)
+    @GetMapping("/{offerId}")
+    public OfferResponse get(@PathVariable UUID orgId, @PathVariable UUID offerId) {
+        return OfferResponse.of(offers.get(offerId), clock.instant(), true);
+    }
+
+    @Operation(summary = "Modifier une offre", description = "Le type ne change pas.")
+    @Authorize(Action.ORGANIZATION_UPDATE)
+    @PutMapping("/{offerId}")
+    public OfferResponse update(@PathVariable UUID orgId, @PathVariable UUID offerId, @Valid @RequestBody OfferRequest body) {
+        return OfferResponse.of(offers.update(offerId, details(body)), clock.instant(), true);
+    }
+
+    @Operation(summary = "Publier, repasser en brouillon ou archiver")
+    @Authorize(Action.ORGANIZATION_UPDATE)
+    @PutMapping("/{offerId}/status")
+    public OfferResponse status(@PathVariable UUID orgId, @PathVariable UUID offerId, @Valid @RequestBody StatusRequest body) {
+        return OfferResponse.of(offers.changeStatus(offerId, body.status()), clock.instant(), true);
+    }
+
+    @Operation(summary = "Ajouter des créneaux", description = "Dates de début (UTC), 52 au plus ; la fin vient de la durée.")
+    @Authorize(Action.ORGANIZATION_UPDATE)
+    @PostMapping("/{offerId}/slots")
+    public OfferResponse addSlots(@PathVariable UUID orgId, @PathVariable UUID offerId, @Valid @RequestBody SlotsRequest body) {
+        return OfferResponse.of(offers.addSlots(offerId, body.startsAt()), clock.instant(), true);
+    }
+
+    @Operation(summary = "Retirer un créneau", description = "Supprimé s'il est vide, annulé sinon.")
+    @Authorize(Action.ORGANIZATION_UPDATE)
+    @DeleteMapping("/{offerId}/slots/{slotId}")
+    public OfferResponse removeSlot(@PathVariable UUID orgId, @PathVariable UUID offerId, @PathVariable UUID slotId) {
+        return OfferResponse.of(offers.cancelSlot(offerId, slotId), clock.instant(), true);
+    }
+
+    private static CoachOffer.Details details(OfferRequest b) {
+        return new CoachOffer.Details(b.title().strip(), blank(b.summary()), blank(b.description()), b.online(),
+                blank(b.location()), b.durationMinutes(), b.priceAmount() == null || b.priceAmount() == 0 ? null : b.priceAmount(),
+                b.currency().toUpperCase(Locale.ROOT), b.capacity());
+    }
+
+    private static String blank(String value) {
+        return value == null || value.isBlank() ? null : value.strip();
+    }
+}

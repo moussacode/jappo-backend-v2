@@ -11,6 +11,7 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 import sn.jappo.coach.api.CoachDtos.PublicCoachResponse;
+import sn.jappo.coach.app.CoachOfferService;
 import sn.jappo.coach.app.CoachProfileService;
 import sn.jappo.file.app.FileService;
 
@@ -23,15 +24,19 @@ import java.time.Duration;
 public class PublicCoachController {
 
     private final CoachProfileService profiles;
+    private final CoachOfferService offers;
 
-    public PublicCoachController(CoachProfileService profiles) {
+    public PublicCoachController(CoachProfileService profiles, CoachOfferService offers) {
         this.profiles = profiles;
+        this.offers = offers;
     }
 
     @Operation(summary = "Profil public d'un coach", description = "Public. 404 si non publié ou masqué.")
     @GetMapping
     public PublicCoachResponse get(@PathVariable String slug) {
-        return PublicCoachResponse.of(profiles.published(slug));
+        var coach = profiles.published(slug);
+        return PublicCoachResponse.of(coach, offers.publicOffers(coach.organizationId()).stream()
+                .map(OfferDtos.PublicOfferResponse::of).toList());
     }
 
     @Operation(summary = "Photo du coach", description = "Public. Le logo de son espace.")
