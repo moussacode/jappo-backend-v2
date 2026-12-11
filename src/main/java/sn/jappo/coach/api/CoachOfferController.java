@@ -17,7 +17,9 @@ import sn.jappo.coach.api.OfferDtos.OfferRequest;
 import sn.jappo.coach.api.OfferDtos.OfferResponse;
 import sn.jappo.coach.api.OfferDtos.SlotsRequest;
 import sn.jappo.coach.api.OfferDtos.StatusRequest;
+import sn.jappo.coach.api.BookingDtos.CoachBookingResponse;
 import sn.jappo.coach.app.CoachOfferService;
+import sn.jappo.coach.app.OfferBookingService;
 import sn.jappo.coach.domain.CoachOffer;
 import sn.jappo.shared.error.ApiException;
 import sn.jappo.shared.security.Action;
@@ -35,10 +37,12 @@ import java.util.UUID;
 public class CoachOfferController {
 
     private final CoachOfferService offers;
+    private final OfferBookingService bookings;
     private final Clock clock;
 
-    public CoachOfferController(CoachOfferService offers, Clock clock) {
+    public CoachOfferController(CoachOfferService offers, OfferBookingService bookings, Clock clock) {
         this.offers = offers;
+        this.bookings = bookings;
         this.clock = clock;
     }
 
@@ -91,6 +95,20 @@ public class CoachOfferController {
     @DeleteMapping("/{offerId}/slots/{slotId}")
     public OfferResponse removeSlot(@PathVariable UUID orgId, @PathVariable UUID offerId, @PathVariable UUID slotId) {
         return OfferResponse.of(offers.cancelSlot(offerId, slotId), clock.instant(), true);
+    }
+
+    @Operation(summary = "Réservations d'une offre", description = "Les plus récentes d'abord, annulées comprises.")
+    @Authorize(Action.ORGANIZATION_UPDATE)
+    @GetMapping("/{offerId}/bookings")
+    public Items<CoachBookingResponse> bookings(@PathVariable UUID orgId, @PathVariable UUID offerId) {
+        return new Items<>(bookings.list(offerId).stream().map(CoachBookingResponse::of).toList());
+    }
+
+    @Operation(summary = "Retirer une réservation", description = "La place se libère ; la personne est prévenue par email.")
+    @Authorize(Action.ORGANIZATION_UPDATE)
+    @DeleteMapping("/{offerId}/bookings/{bookingId}")
+    public CoachBookingResponse cancelBooking(@PathVariable UUID orgId, @PathVariable UUID offerId, @PathVariable UUID bookingId) {
+        return CoachBookingResponse.of(bookings.cancelByCoach(offerId, bookingId));
     }
 
     private static CoachOffer.Details details(OfferRequest b) {

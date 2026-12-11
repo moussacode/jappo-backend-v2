@@ -34,14 +34,16 @@ public class CoachOfferService {
     private final CoachOfferRepository offers;
     private final OfferSlotRepository slots;
     private final CoachReads reads;
+    private final OfferBookingService bookings;
     private final OrganizationService organizations;
     private final Clock clock;
 
     public CoachOfferService(CoachOfferRepository offers, OfferSlotRepository slots, CoachReads reads,
-                             OrganizationService organizations, Clock clock) {
+                             OfferBookingService bookings, OrganizationService organizations, Clock clock) {
         this.offers = offers;
         this.slots = slots;
         this.reads = reads;
+        this.bookings = bookings;
         this.organizations = organizations;
         this.clock = clock;
     }
@@ -124,17 +126,20 @@ public class CoachOfferService {
         return new OfferView(offer, slots.findByOfferIdOrderByStartsAt(id));
     }
 
-    /** Annule un créneau ; les personnes inscrites seront prévenues (étape 44). */
+    /** Retire un créneau : supprimé s'il n'a jamais eu de réservation, annulé sinon (les inscrits sont prévenus). */
     @Transactional
     public OfferView cancelSlot(UUID id, UUID slotId) {
         coachSpace();
         CoachOffer offer = offers.findById(id).orElseThrow(ApiException::notFound);
         OfferSlot slot = slots.findByIdAndOfferId(slotId, id).orElseThrow(ApiException::notFound);
-        if (slot.getSeatsTaken() == 0) {
+        if (slot.isCancelled()) return new OfferView(offer, slots.findByOfferIdOrderByStartsAt(id));
+        if (!bookings.hasBookings(slotId)) {
             slots.delete(slot);
             slots.flush();
         } else {
             slot.cancel(clock.instant());
+            slots.flush();
+            bookings.cancelSlot(offer, slot);
         }
         return new OfferView(offer, slots.findByOfferIdOrderByStartsAt(id));
     }

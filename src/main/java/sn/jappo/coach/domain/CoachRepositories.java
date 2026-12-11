@@ -1,6 +1,9 @@
 package sn.jappo.coach.domain;
 
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Modifying;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 
 import java.time.Instant;
 import java.util.Collection;
@@ -21,6 +24,8 @@ public final class CoachRepositories {
 
     public interface CoachOfferRepository extends JpaRepository<CoachOffer, UUID> {
         List<CoachOffer> findAllByOrderByCreatedAtDesc();
+
+        Optional<CoachOffer> findBySlug(String slug);
     }
 
     public interface OfferSlotRepository extends JpaRepository<OfferSlot, UUID> {
@@ -29,5 +34,34 @@ public final class CoachRepositories {
         List<OfferSlot> findByOfferIdInAndCancelledAtIsNullAndStartsAtAfter(Collection<UUID> offerIds, Instant after);
 
         Optional<OfferSlot> findByIdAndOfferId(UUID id, UUID offerId);
+
+        /** Prend une place, s'il en reste et que le créneau est encore ouvert : 1 si c'est fait, 0 sinon. */
+        @Modifying(flushAutomatically = true, clearAutomatically = true)
+        @Query("""
+                UPDATE OfferSlot s SET s.seatsTaken = s.seatsTaken + 1
+                WHERE s.id = :id AND s.seatsTaken < s.capacity AND s.cancelledAt IS NULL AND s.startsAt > :now
+                """)
+        int takeSeat(@Param("id") UUID id, @Param("now") Instant now);
+
+        /** Rend une place. */
+        @Modifying(flushAutomatically = true, clearAutomatically = true)
+        @Query("UPDATE OfferSlot s SET s.seatsTaken = s.seatsTaken - 1 WHERE s.id = :id AND s.seatsTaken > 0")
+        int releaseSeat(@Param("id") UUID id);
+    }
+
+    public interface OfferBookingRepository extends JpaRepository<OfferBooking, UUID> {
+        Optional<OfferBooking> findByIdempotencyKey(String key);
+
+        Optional<OfferBooking> findByCancelTokenHash(String hash);
+
+        boolean existsBySlotIdAndEmailAndStatus(UUID slotId, String email, OfferBooking.Status status);
+
+        boolean existsBySlotId(UUID slotId);
+
+        List<OfferBooking> findByOfferIdOrderByCreatedAtDesc(UUID offerId);
+
+        List<OfferBooking> findBySlotIdAndStatus(UUID slotId, OfferBooking.Status status);
+
+        Optional<OfferBooking> findByIdAndOfferId(UUID id, UUID offerId);
     }
 }

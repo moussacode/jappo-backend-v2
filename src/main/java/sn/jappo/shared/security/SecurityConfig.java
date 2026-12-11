@@ -37,7 +37,7 @@ public class SecurityConfig implements WebMvcConfigurer {
             "/api/v1/auth/logout", "/api/v1/auth/password/forgot", "/api/v1/auth/password/reset",
             "/api/v1/auth/email/verify", "/api/v1/invitations/*/accept",
             "/api/v1/meeting-links/*/requests", "/api/v1/meeting-links/*/requests/*/progress",
-            "/api/v1/support/contact",
+            "/api/v1/support/contact", "/api/v1/public/offers/*/bookings", "/api/v1/public/bookings/cancel",
     };
     private static final String[] PUBLIC_GET = {
             "/api/v1/invitations/*", "/api/v1/meeting-links/*", "/api/v1/plans", "/api/v1/public/**", "/actuator/health", "/actuator/health/*",

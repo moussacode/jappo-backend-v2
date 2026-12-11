@@ -142,4 +142,30 @@ public class CoachReads {
                 rs.getBoolean("online"), rs.getBoolean("onsite"), rs.getString("whatsapp"), rs.getString("linkedin_url"),
                 photo == null ? null : UUID.fromString(photo));
     }
+
+    /** Une réservation retrouvée par le secret de son lien d'annulation, et la structure qui la porte. */
+    public record BookingRef(UUID id, UUID organizationId) {
+    }
+
+    public Optional<BookingRef> bookingByToken(String tokenHash) {
+        return jdbc.query("""
+                SELECT BIN_TO_UUID(id) AS id, BIN_TO_UUID(organization_id) AS org_id FROM offer_booking
+                WHERE cancel_token_hash = ?
+                """, (rs, i) -> new BookingRef(UUID.fromString(rs.getString("id")), UUID.fromString(rs.getString("org_id"))),
+                tokenHash).stream().findFirst();
+    }
+
+    /** À qui écrire dans un espace de coach : le premier admin, sa langue et le fuseau de l'espace. */
+    public record CoachContact(String email, String firstName, String lastName, String locale, String timezone) {
+    }
+
+    public Optional<CoachContact> coachContact(UUID organizationId) {
+        return jdbc.query("""
+                SELECT u.email, u.first_name, u.last_name, u.locale, o.timezone
+                FROM organization o JOIN member m ON m.organization_id = o.id AND m.role = 'ADMIN' AND m.removed_at IS NULL
+                  JOIN user_account u ON u.id = m.user_id
+                WHERE o.id = UUID_TO_BIN(?) ORDER BY m.joined_at LIMIT 1
+                """, (rs, i) -> new CoachContact(rs.getString("email"), rs.getString("first_name"), rs.getString("last_name"), rs.getString("locale"),
+                rs.getString("timezone")), organizationId.toString()).stream().findFirst();
+    }
 }

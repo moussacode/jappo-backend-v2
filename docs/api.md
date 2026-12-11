@@ -685,11 +685,32 @@ encore payé ; null ou 0 : gratuit. Heures en UTC.
 | GET, PUT | `/orgs/{orgId}/offers/{id}` | idem | l'offre et tous ses créneaux ; PUT : mêmes champs sauf `kind`. Les créneaux à venir suivent `capacity` (jamais sous les places prises) |
 | PUT | `/orgs/{orgId}/offers/{id}/status` | idem | `{status}` |
 | POST | `/orgs/{orgId}/offers/{id}/slots` | idem | `{startsAt: [...]}`, 52 au plus, dans le futur ; la fin vient de la durée ; un début déjà présent est ignoré |
-| DELETE | `/orgs/{orgId}/offers/{id}/slots/{slotId}` | idem | supprimé s'il est vide, annulé sinon |
+| DELETE | `/orgs/{orgId}/offers/{id}/slots/{slotId}` | idem | supprimé s'il n'a jamais eu de réservation, annulé sinon (§ 8.19) |
 | GET | `/public/offers/{slug}` | public | l'offre publiée, son coach (`coach.slug` nul si sa page n'est pas publiée) et ses créneaux à venir avec `seatsLeft` |
 
 `GET /public/coaches/{slug}` donne aussi `offers` : ses offres publiées, avec `nextAt` (prochaine date
 où il reste de la place).
+
+### 8.19 Réservations (étape 44)
+
+On réserve une date d'une offre publiée **sans compte**, comme sur une billetterie : nom, email,
+WhatsApp et message facultatifs. La place se prend de façon atomique (`seats_taken < capacity`, dans
+la même requête) ; `idempotencyKey`, tirée par le navigateur à l'ouverture du formulaire, fait qu'un
+double envoi rend la même réservation. La personne reçoit un email avec un lien personnel
+(`/reservation/{token}`, secret haché en base) pour consulter ou annuler, jusqu'à 24 h avant le
+début. Le coach reçoit un email à chaque réservation et à chaque annulation.
+
+| Méthode | Route | Qui | Effet |
+|---|---|---|---|
+| POST | `/public/offers/{slug}/bookings` | public, 20 par heure et par IP | `{slotId, name, email, phone?, note?, locale?, idempotencyKey}` → 201 et la réservation, avec `cancelToken` la première fois seulement. 409 `SLOT_FULL`, `SLOT_UNAVAILABLE` (annulée ou passée), `ALREADY_BOOKED` (même email, même date) |
+| GET | `/public/bookings/{token}` | public | la réservation : offre, date, lieu, coach, `status`, `cancellable`, `cancellableUntil` |
+| POST | `/public/bookings/cancel` | public | `{token}` ; la place se libère. 409 `TOO_LATE` à moins de 24 h |
+| GET | `/orgs/{orgId}/offers/{id}/bookings` | admin d'un espace `COACH` | les réservations de l'offre, annulées comprises, avec la date du créneau |
+| DELETE | `/orgs/{orgId}/offers/{id}/bookings/{bookingId}` | idem | le coach retire une réservation : la place se libère, la personne est prévenue |
+
+Annuler un créneau qui a des réservations les annule toutes (`cancelledBy: COACH`) et prévient
+chaque personne, avec le lien des autres dates. Pour un programme, le coach invite ensuite les
+personnes inscrites dans son espace avec la route d'invitation habituelle (§ 8.2, rôle `PARTICIPANT`).
 
 ## 9. Correspondance écrans ↔ routes
 
