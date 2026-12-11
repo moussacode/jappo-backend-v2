@@ -112,6 +112,11 @@ public class CoachProfile extends TenantEntity {
     public String getLinkedinUrl() { return linkedinUrl; }
     public Instant getPublishedAt() { return publishedAt; }
     public Instant getHiddenAt() { return hiddenAt; }
+
+    /** Masqué par l'équipe de la plateforme (console) : disparaît des pages publiques et de l'annuaire. */
+    public void setHidden(boolean hidden, Instant now) {
+        hiddenAt = hidden ? (hiddenAt == null ? now : hiddenAt) : null;
+    }
     public boolean isPublished() { return publishedAt != null; }
 
     public static List<String> split(String codes) {

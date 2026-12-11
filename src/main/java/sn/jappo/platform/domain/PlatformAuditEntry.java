@@ -17,10 +17,11 @@ public class PlatformAuditEntry extends BaseEntity {
     /** Codes stables : l'écran les traduit. */
     public enum Action {
         ORGANIZATION_SUSPENDED, ORGANIZATION_REACTIVATED,
-        ACCOUNT_BLOCKED, ACCOUNT_UNBLOCKED, PASSWORD_RESET_SENT, VERIFICATION_SENT, ROLE_CHANGED
+        ACCOUNT_BLOCKED, ACCOUNT_UNBLOCKED, PASSWORD_RESET_SENT, VERIFICATION_SENT, ROLE_CHANGED,
+        COACH_PROFILE_HIDDEN, COACH_PROFILE_SHOWN, OFFER_HIDDEN, OFFER_SHOWN
     }
 
-    public enum TargetType { ORGANIZATION, ACCOUNT }
+    public enum TargetType { ORGANIZATION, ACCOUNT, COACH_PROFILE, OFFER }
 
     @Column(name = "actor_id", nullable = false)
     private UUID actorId;

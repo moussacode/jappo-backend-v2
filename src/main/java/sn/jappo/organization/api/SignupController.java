@@ -32,11 +32,12 @@ public class SignupController {
     @Operation(summary = "Créer son compte et sa structure", description = "Public. Réponse identique que l'email existe ou non ; un lien de vérification est envoyé.")
     @PostMapping("/api/v1/auth/signup")
     public ResponseEntity<Accepted> signup(@Valid @RequestBody SignupRequest body, HttpServletRequest request) {
-        boolean coach = body.kind() == OrganizationDtos.SignupKind.COACH;
-        if (!coach && (body.organizationName() == null || body.organizationName().isBlank())) {
+        SignupService.Space space = body.kind() == OrganizationDtos.SignupKind.COACH ? SignupService.Space.COACH
+                : body.kind() == OrganizationDtos.SignupKind.ACCOUNT ? SignupService.Space.NONE : SignupService.Space.ORGANIZATION;
+        if (space == SignupService.Space.ORGANIZATION && (body.organizationName() == null || body.organizationName().isBlank())) {
             throw ApiException.invalid("organizationName", "REQUIRED", "error.organization.name");
         }
-        signups.signup(new SignupCommand(body.firstName(), body.lastName(), body.email(), body.password(), body.organizationName(), coach),
+        signups.signup(new SignupCommand(body.firstName(), body.lastName(), body.email(), body.password(), body.organizationName(), space),
                 new ClientInfo(request.getRemoteAddr(), request.getHeader(HttpHeaders.USER_AGENT)));
         return ResponseEntity.accepted().body(new Accepted(Messages.t("auth.signupSent")));
     }

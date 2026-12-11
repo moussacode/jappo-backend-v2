@@ -111,4 +111,9 @@ public class CoachOffer extends TenantEntity {
     public Status getStatus() { return status; }
     public Instant getPublishedAt() { return publishedAt; }
     public Instant getHiddenAt() { return hiddenAt; }
+
+    /** Masqué par l'équipe de la plateforme (console) : disparaît des pages publiques et de l'annuaire. */
+    public void setHidden(boolean hidden, Instant now) {
+        hiddenAt = hidden ? (hiddenAt == null ? now : hiddenAt) : null;
+    }
 }

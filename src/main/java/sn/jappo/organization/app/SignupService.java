@@ -17,8 +17,10 @@ import java.util.UUID;
 @Service
 public class SignupService {
 
+    public enum Space { ORGANIZATION, COACH, NONE }
+
     public record SignupCommand(String firstName, String lastName, String email, String password, String organizationName,
-                                boolean coach) {
+                                Space space) {
     }
 
     private final AuthService auth;
@@ -41,11 +43,12 @@ public class SignupService {
         if (account.isEmpty()) return;
         UUID userId = account.get();
         try {
-            if (command.coach()) {
-                organizations.createWithAdmin(coachSpaceName(command.organizationName(), command.firstName(), command.lastName()),
-                        Organization.Type.COACH, userId);
-            } else {
-                organizations.createWithAdmin(command.organizationName(), userId);
+            switch (command.space()) {
+                case COACH -> organizations.createWithAdmin(coachSpaceName(command.organizationName(), command.firstName(),
+                        command.lastName()), Organization.Type.COACH, userId);
+                case ORGANIZATION -> organizations.createWithAdmin(command.organizationName(), userId);
+                // Un entrepreneur qui veut écrire à un coach : le compte seul (étape 45b)
+                case NONE -> { }
             }
         } catch (RuntimeException e) {
             auth.discardRegistration(userId);

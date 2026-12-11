@@ -64,4 +64,16 @@ public final class CoachRepositories {
 
         Optional<OfferBooking> findByIdAndOfferId(UUID id, UUID offerId);
     }
+
+    public interface CoachConversationRepository extends JpaRepository<CoachConversation, UUID> {
+        Optional<CoachConversation> findByUserId(UUID userId);
+
+        List<CoachConversation> findAllByOrderByLastMessageAtDesc();
+
+        long countByLastAuthor(CoachConversation.Side author);
+    }
+
+    public interface CoachMessageRepository extends JpaRepository<CoachMessage, UUID> {
+        List<CoachMessage> findTop300ByConversationIdOrderByCreatedAtDescIdDesc(UUID conversationId);
+    }
 }

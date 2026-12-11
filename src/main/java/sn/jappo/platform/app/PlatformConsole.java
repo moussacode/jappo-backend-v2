@@ -1,5 +1,7 @@
 package sn.jappo.platform.app;
 
+import sn.jappo.coach.app.CoachDirectoryService;
+
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import sn.jappo.auth.app.AuthService;
@@ -27,9 +29,11 @@ public class PlatformConsole {
     private final PlatformAccounts accounts;
     private final AuthService auth;
     private final PlatformAuditRepository audit;
+    private final CoachDirectoryService coaches;
 
     public PlatformConsole(PlatformOrganizations organizations, PlatformAccounts accounts, AuthService auth,
-                           PlatformAuditRepository audit) {
+                           PlatformAuditRepository audit, CoachDirectoryService coaches) {
+        this.coaches = coaches;
         this.organizations = organizations;
         this.accounts = accounts;
         this.auth = auth;
@@ -90,6 +94,20 @@ public class PlatformConsole {
         accounts.setRole(userId, role);
         String detail = role.name() + (reason == null || reason.isBlank() ? "" : " · " + reason.trim());
         record(actor, Action.ROLE_CHANGED, TargetType.ACCOUNT, userId, account.email(), detail);
+    }
+
+    /**
+     * Modération des coachs (étape 45) : toute l'équipe de la plateforme, avec un motif au journal.
+     * Sans transaction ici : la modification se fait dans l'espace du coach (sa propre transaction).
+     */
+    public void setCoachProfileHidden(AuthUser actor, UUID profileId, boolean hidden, String reason) {
+        String slug = coaches.setProfileHidden(profileId, hidden);
+        record(actor, hidden ? Action.COACH_PROFILE_HIDDEN : Action.COACH_PROFILE_SHOWN, TargetType.COACH_PROFILE, profileId, slug, reason);
+    }
+
+    public void setOfferHidden(AuthUser actor, UUID offerId, boolean hidden, String reason) {
+        String title = coaches.setOfferHidden(offerId, hidden);
+        record(actor, hidden ? Action.OFFER_HIDDEN : Action.OFFER_SHOWN, TargetType.OFFER, offerId, title, reason);
     }
 
     private PlatformAccounts.Account notSelf(AuthUser actor, UUID userId) {

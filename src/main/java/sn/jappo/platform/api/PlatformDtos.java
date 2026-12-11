@@ -19,6 +19,9 @@ public final class PlatformDtos {
     }
 
     /** Motif facultatif (réactiver, débloquer). */
+    public record HiddenRequest(boolean hidden, @Size(max = 500) String reason) {
+    }
+
     public record OptionalReasonRequest(@Size(max = 500) String reason) {
     }
 

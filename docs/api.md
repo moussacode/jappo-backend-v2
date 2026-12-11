@@ -712,6 +712,43 @@ Annuler un créneau qui a des réservations les annule toutes (`cancelledBy: COA
 chaque personne, avec le lien des autres dates. Pour un programme, le coach invite ensuite les
 personnes inscrites dans son espace avec la route d'invitation habituelle (§ 8.2, rôle `PARTICIPANT`).
 
+### 8.20 Annuaire des coachs (étape 45)
+
+L'annuaire public (`/coachs`) liste les coachs dont la page est publiée et leurs accompagnements
+publiés, sans compte. Les filtres sont facultatifs et se combinent : `q` (nom, activité, accroche,
+titre d'offre ; accents ignorés), `speciality`, `language`, `country` (code ISO), `format`
+(`ONLINE` ou `ONSITE`), `free=true` (au moins une offre gratuite), et pour les offres `kind`.
+Le numéro WhatsApp du coach n'est plus exposé : on lui écrit dans JAPPO (§ 8.21).
+
+| Méthode | Route | Qui | Effet |
+|---|---|---|---|
+| GET | `/public/coaches` | public | les coachs : profil, nombre d'offres, prix d'appel (`fromPrice`, `fromCurrency`), `hasFree`, `freeIntro`, prochaine date (`nextAt`) |
+| GET | `/public/offers` | public | les offres publiées, avec leur coach et leur prochaine date |
+| GET | `/admin/coaches?q=` | console (support, super-admin) | tous les profils de coach, masqués compris |
+| GET | `/admin/coach-offers?q=` | idem | toutes les offres |
+| PUT | `/admin/coaches/{id}/hidden` | idem | `{hidden, reason?}` : retire (ou rétablit) la page publique d'un coach ; tracé dans le journal de la plateforme |
+| PUT | `/admin/coach-offers/{id}/hidden` | idem | même chose pour une offre |
+
+### 8.21 Échanges avec un coach (étape 45b)
+
+Pour discuter avec un coach il faut un compte (la réservation, elle, reste sans compte). Un
+entrepreneur peut ouvrir un compte seul : `POST /auth/signup` avec `kind: ACCOUNT`, sans nom de
+structure. Un échange par personne et par coach ; les emails de notification ne reprennent pas le
+contenu des messages, seulement un lien vers l'échange. Messages de 4 000 caractères au plus ; les
+300 derniers sont renvoyés. Ouvrir un fil le marque comme lu pour celui qui le lit.
+
+| Méthode | Route | Qui | Effet |
+|---|---|---|---|
+| GET | `/coach-conversations` | toute personne connectée | ses échanges : coach, dernier message, `unread`, `blocked` |
+| POST | `/coach-conversations` | idem, 20 par jour | `{coachSlug, body}` → 201 `{id}` ; ajoute le message à l'échange s'il existe déjà. 409 `OWN_SPACE` (membre de l'espace du coach), 403 si bloqué |
+| GET | `/coach-conversations/{id}` | la personne | le fil et ses messages |
+| POST | `/coach-conversations/{id}/messages` | idem, 60 par heure | `{body}` → 204 ; 403 si le coach l'a bloquée |
+| GET | `/orgs/{orgId}/inquiries` | admin d'un espace `COACH` | les demandes reçues : personne (nom, email), dernier message, `unread`, `blocked` |
+| GET | `/orgs/{orgId}/inquiries/unread` | idem | `{count}` : la pastille « Demandes » |
+| GET | `/orgs/{orgId}/inquiries/{id}` | idem | le fil et ses messages |
+| POST | `/orgs/{orgId}/inquiries/{id}/messages` | idem, 300 par heure | `{body}` → 204 ; la personne reçoit un email |
+| PUT | `/orgs/{orgId}/inquiries/{id}/blocked` | idem | `{blocked}` : la personne ne peut plus écrire (ou de nouveau) |
+
 ## 9. Correspondance écrans ↔ routes
 
 Chaque écran charge l'essentiel en **une** requête ; les panneaux en chargent une de plus.

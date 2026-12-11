@@ -33,11 +33,11 @@ public final class OrganizationDtos {
             @NotBlank @Email @Size(max = 254) String email,
             @NotBlank @Size(max = 128) String password,
             @Size(max = 150) String organizationName,
-            /** ORGANIZATION (défaut) : une structure ; COACH : l'espace d'un coach indépendant. */
+            /** ORGANIZATION (défaut) : une structure ; COACH : l'espace d'un coach indépendant ; ACCOUNT : le compte seul (entrepreneur). */
             SignupKind kind) {
     }
 
-    public enum SignupKind { ORGANIZATION, COACH }
+    public enum SignupKind { ORGANIZATION, COACH, ACCOUNT }
 
     /** Espace coach d'une personne déjà inscrite ; nom facultatif (par défaut, son nom). */
     public record CoachSpaceRequest(@Size(max = 150) String name) {

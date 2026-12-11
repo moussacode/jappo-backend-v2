@@ -1,5 +1,7 @@
 package sn.jappo.platform.api;
 
+import sn.jappo.coach.read.CoachReads;
+
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
@@ -14,6 +16,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 import sn.jappo.platform.api.PlatformDtos.AccountDetail;
+import sn.jappo.platform.api.PlatformDtos.HiddenRequest;
 import sn.jappo.platform.api.PlatformDtos.OptionalReasonRequest;
 import sn.jappo.platform.api.PlatformDtos.OrganizationDetail;
 import sn.jappo.platform.api.PlatformDtos.ReasonRequest;
@@ -45,10 +48,12 @@ public class PlatformController {
 
     private final PlatformReads reads;
     private final PlatformConsole console;
+    private final CoachReads coachReads;
     private final Clock clock;
 
-    public PlatformController(PlatformReads reads, PlatformConsole console, Clock clock) {
+    public PlatformController(PlatformReads reads, PlatformConsole console, CoachReads coachReads, Clock clock) {
         this.reads = reads;
+        this.coachReads = coachReads;
         this.console = console;
         this.clock = clock;
     }
@@ -87,6 +92,32 @@ public class PlatformController {
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void reactivate(@PathVariable UUID id, @Valid @RequestBody OptionalReasonRequest body) {
         console.reactivateOrganization(CurrentUser.require(), id, body.reason());
+    }
+
+    @Operation(summary = "Profils publics des coachs", description = "Publiés, masqués compris ; q cherche dans l'adresse, l'accroche, le nom, l'email.")
+    @GetMapping("/coaches")
+    public Items<CoachReads.ConsoleProfile> coaches(@RequestParam(required = false) String q) {
+        return new Items<>(coachReads.consoleProfiles(q));
+    }
+
+    @Operation(summary = "Offres des coachs", description = "Publiées un jour, masquées comprises.")
+    @GetMapping("/coach-offers")
+    public Items<CoachReads.ConsoleOffer> coachOffers(@RequestParam(required = false) String q) {
+        return new Items<>(coachReads.consoleOffers(q));
+    }
+
+    @Operation(summary = "Masquer ou rétablir un profil de coach", description = "Équipe de la plateforme ; motif au journal.")
+    @PutMapping("/coaches/{id}/hidden")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void hideCoach(@PathVariable UUID id, @Valid @RequestBody HiddenRequest body) {
+        console.setCoachProfileHidden(CurrentUser.require(), id, body.hidden(), body.reason());
+    }
+
+    @Operation(summary = "Masquer ou rétablir une offre", description = "Équipe de la plateforme ; motif au journal.")
+    @PutMapping("/coach-offers/{id}/hidden")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void hideOffer(@PathVariable UUID id, @Valid @RequestBody HiddenRequest body) {
+        console.setOfferHidden(CurrentUser.require(), id, body.hidden(), body.reason());
     }
 
     @Operation(summary = "Comptes", description = "Les 50 plus récents ; q cherche dans le nom et l'email.")
