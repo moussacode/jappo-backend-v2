@@ -186,7 +186,7 @@ Details** (RFC 9457), type `application/problem+json` :
 | Journaux | Jamais de jeton, de mot de passe ni de contenu de livrable. Identifiant de trace sur chaque requête. Pas de SQL affiché en production. |
 | Énumération | Mot de passe oublié et inscription répondent de la même façon que l'email existe ou non. |
 | Paiement | Le retour PayDunya est vérifié (signature et appel de confirmation au fournisseur) avant de modifier l'abonnement ; idempotent sur la référence. |
-| Idempotence | En-tête `Idempotency-Key` accepté sur les créations sensibles au double clic : rendu de livrable, invitations groupées, paiement. |
+| Idempotence | En-tête `Idempotency-Key` accepté sur les créations sensibles au double clic : rendu de livrable, invitations groupées, paiement, message de discussion (file d'envoi hors ligne). |
 
 ---
 
@@ -594,7 +594,7 @@ audiences se calculent : rien à tenir à jour quand un projet entre ou sort d'u
 | GET | `/chat/contacts` | M | À qui l'on peut écrire |
 | POST | `/channels/{id}/read` | audience | Lu jusqu'à maintenant |
 | GET | `/channels/{id}/messages` | audience | Ordre chronologique : `limit` (50) messages avant `before`, ou ceux créés, modifiés ou supprimés après `after` |
-| POST | `/channels/{id}/messages` | audience | `{body, fileId, resourceId}` : texte (4 000 caractères), fichier téléversé, ressource que l'on voit ; événement `chat.message` à l'audience |
+| POST | `/channels/{id}/messages` | audience | `{body, fileId, resourceId}` : texte (4 000 caractères), fichier téléversé, ressource que l'on voit ; événement `chat.message` à l'audience. En-tête `Idempotency-Key` facultatif (64 car.) : un message écrit hors ligne puis renvoyé avec la même clé n'est créé qu'une fois (le message existant est renvoyé) |
 | PATCH | `/messages/{id}` | auteur | Modifier ; événement `chat.message.updated` |
 | DELETE | `/messages/{id}` | auteur, A | Supprimer (le message reste, vidé) |
 | GET | `/channels/{id}/files` | audience | Fichiers et ressources partagés, les plus récents d'abord |

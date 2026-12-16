@@ -19,6 +19,7 @@ import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
@@ -183,12 +184,14 @@ public class ChatController {
     }
 
     @Operation(summary = "Écrire", description = "Un texte (4 000 caractères au plus), et facultativement un fichier téléversé "
-            + "(`fileId`) ou une ressource (`resourceId`) que l'on peut voir. L'audience est prévenue en temps réel (`chat.message`).")
+            + "(`fileId`) ou une ressource (`resourceId`) que l'on peut voir. L'audience est prévenue en temps réel (`chat.message`). "
+            + "En-tête Idempotency-Key facultatif (64 caractères au plus) : la même clé renvoie le même message (envoi hors ligne).")
     @Authorize(Action.CHAT)
     @PostMapping("/channels/{channelId}/messages")
     @ResponseStatus(HttpStatus.CREATED)
-    public MessageResponse post(@PathVariable UUID orgId, @PathVariable UUID channelId, @Valid @RequestBody MessageRequest body) {
-        return MessageResponse.of(chat.post(CurrentMember.require(), channelId, body.body(), body.fileId(), body.resourceId()));
+    public MessageResponse post(@PathVariable UUID orgId, @PathVariable UUID channelId, @Valid @RequestBody MessageRequest body,
+                                @RequestHeader(value = "Idempotency-Key", required = false) String clientKey) {
+        return MessageResponse.of(chat.post(CurrentMember.require(), channelId, body.body(), body.fileId(), body.resourceId(), clientKey));
     }
 
     @Operation(summary = "Modifier son message")

@@ -224,6 +224,24 @@ public class ChatService {
 
     @Transactional
     public MessageView post(CurrentMember current, UUID channelId, String body, UUID fileId, UUID resourceId) {
+        return post(current, channelId, body, fileId, resourceId, null);
+    }
+
+    /**
+     * Même chose avec une clé d'envoi (en-tête Idempotency-Key) : un message écrit hors ligne part au
+     * retour du réseau, parfois deux fois ; la même clé renvoie le message déjà créé.
+     */
+    @Transactional
+    public MessageView post(CurrentMember current, UUID channelId, String body, UUID fileId, UUID resourceId, String clientKey) {
+        String key = clientKey == null || clientKey.isBlank() ? null : clientKey.strip();
+        if (key != null && key.length() > 64) throw ApiException.invalid("Idempotency-Key", "SIZE", "error.deliverable.keyTooLong");
+        if (key != null) {
+            Message known = messages.findByAuthorMemberIdAndClientKey(current.memberId(), key).orElse(null);
+            if (known != null) {
+                accessible(current, known.getChannelId());
+                return messageViews(current, List.of(known)).getFirst();
+            }
+        }
         Channel channel = accessible(current, channelId);
         if (channel.getArchivedAt() != null) throw ApiException.conflict("CHANNEL_ARCHIVED", "error.chat.archived");
         String text = blankToNull(body);
@@ -232,7 +250,7 @@ public class ChatService {
         if (fileId != null) files.claim(current, fileId);
         if (resourceId != null) checkShareable(current, resourceId);
         Instant now = clock.instant();
-        Message message = messages.saveAndFlush(new Message(channel.getId(), current.memberId(), text, fileId, resourceId));
+        Message message = messages.saveAndFlush(new Message(channel.getId(), current.memberId(), text, fileId, resourceId).withClientKey(key));
         channel.touched(now);
         channel.markRead(current.memberId(), current.organizationId(), now);
         publishAfterCommit(audienceOf(channel), current, "chat.message",

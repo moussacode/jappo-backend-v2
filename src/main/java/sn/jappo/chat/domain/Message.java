@@ -28,6 +28,10 @@ public class Message extends TenantEntity {
     @Column(name = "resource_id", updatable = false)
     private UUID resourceId;
 
+    /** Clé d'envoi de l'écran (étape 50, envoi hors ligne) : la même clé ne crée pas de second message. */
+    @Column(name = "client_key", length = 64, updatable = false)
+    private String clientKey;
+
     @Column(name = "edited_at")
     private Instant editedAt;
 
@@ -43,6 +47,11 @@ public class Message extends TenantEntity {
         this.body = body;
         this.fileId = fileId;
         this.resourceId = resourceId;
+    }
+
+    public Message withClientKey(String key) {
+        this.clientKey = key;
+        return this;
     }
 
     public void edit(String body, Instant at) {

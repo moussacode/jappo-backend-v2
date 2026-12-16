@@ -36,6 +36,8 @@ public final class ChatRepositories {
         /** Les plus récents d'abord, avant un instant donné (page suivante en remontant). */
         List<Message> findAllByChannelIdAndCreatedAtBeforeOrderByCreatedAtDesc(UUID channelId, Instant before, Limit limit);
 
+        Optional<Message> findByAuthorMemberIdAndClientKey(UUID authorMemberId, String clientKey);
+
         /** Fichiers et ressources partagés dans un canal, les plus récents d'abord. */
         @Query("""
                 select m from Message m where m.channelId = :channelId and m.deletedAt is null

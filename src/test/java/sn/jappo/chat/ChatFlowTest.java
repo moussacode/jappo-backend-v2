@@ -67,6 +67,13 @@ class ChatFlowTest extends IntegrationTest {
         get(awa, "/channels/" + projectChannel + "/messages", 404);
         post(coach, "/channels/" + projectChannel + "/messages", "{\"body\":\"Où en sont vos entretiens ?\"}", 201);
 
+        // Étape 50 : un message écrit hors ligne repart avec sa clé ; deux envois, un seul message
+        String path = org(coach, "/channels/" + projectChannel + "/messages");
+        JsonNode first = read(perform(postRequest(path).header("Idempotency-Key", "hors-ligne-1"), coach.accessToken(), "{\"body\":\"Écrit dans le bus\"}", 201));
+        JsonNode again = read(perform(postRequest(path).header("Idempotency-Key", "hors-ligne-1"), coach.accessToken(), "{\"body\":\"Écrit dans le bus\"}", 201));
+        assertThat(again.get("id").asString()).isEqualTo(first.get("id").asString());
+        assertThat(get(coach, "/channels/" + projectChannel + "/messages", 200).get("items").size()).isEqualTo(2);
+
         JsonNode page = get(awa, "/channels/" + cohortChannel + "/messages", 200);
         assertThat(page.get("items").get(0).get("body").asString()).isEqualTo("Bonjour à tous !");
         assertThat(page.get("items").get(0).get("author").get("firstName").asString()).isEqualTo("Fatou");
