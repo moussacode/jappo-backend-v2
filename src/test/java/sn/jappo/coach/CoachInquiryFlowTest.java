@@ -78,6 +78,15 @@ class CoachInquiryFlowTest extends IntegrationTest {
         assertThat(json(perform(get("/api/v1/coach-conversations"), fatou.accessToken(), null, 200)).get("items").get(0)
                 .get("unread").asBoolean()).isFalse();
 
+        // Écrits hors ligne puis renvoyés avec la même clé : enregistrés une seule fois, de chaque côté
+        for (int i = 0; i < 2; i++) {
+            perform(post("/api/v1/coach-conversations/" + id + "/messages").header("Idempotency-Key", "hors-ligne-client"),
+                    fatou.accessToken(), "{\"body\":\"Mardi me va.\"}", 204);
+            perform(post(org(coach, "/inquiries/" + id + "/messages")).header("Idempotency-Key", "hors-ligne-coach"),
+                    coach.accessToken(), "{\"body\":\"Parfait, à mardi.\"}", 204);
+        }
+        assertThat(json(perform(get("/api/v1/coach-conversations/" + id), fatou.accessToken(), null, 200)).get("messages")).hasSize(5);
+
         // Une autre personne ne voit pas cet échange ; le coach ne s'écrit pas à lui-même
         Account other = signup("Omar", "ACCOUNT");
         perform(get("/api/v1/coach-conversations/" + id), other.accessToken(), null, 404);

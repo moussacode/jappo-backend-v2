@@ -27,6 +27,10 @@ public class CoachMessage extends TenantEntity {
     @Column(nullable = false)
     private String body;
 
+    /** Clé d'envoi du client (Idempotency-Key) : un message renvoyé n'est pas créé deux fois. */
+    @Column(name = "client_key", length = 64, updatable = false)
+    private String clientKey;
+
     protected CoachMessage() {
     }
 
@@ -35,6 +39,11 @@ public class CoachMessage extends TenantEntity {
         this.author = author;
         this.authorUserId = authorUserId;
         this.body = body;
+    }
+
+    public CoachMessage withClientKey(String key) {
+        this.clientKey = key;
+        return this;
     }
 
     public UUID getConversationId() { return conversationId; }

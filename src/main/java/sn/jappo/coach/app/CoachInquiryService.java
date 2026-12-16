@@ -98,7 +98,7 @@ public class CoachInquiryService {
         if (reads.isMember(organizationId, userId)) throw ApiException.conflict("OWN_SPACE", "error.inquiry.ownSpace");
         UUID id = inSpace(organizationId, () -> {
             CoachConversation conversation = conversations.findByUserId(userId).orElseGet(() -> new CoachConversation(userId));
-            return post(conversation, Side.CLIENT, userId, text);
+            return post(conversation, Side.CLIENT, userId, text, null);
         });
         return id;
     }
@@ -113,10 +113,16 @@ public class CoachInquiryService {
     }
 
     public void send(UUID userId, UUID conversationId, String body) {
+        send(userId, conversationId, body, null);
+    }
+
+    /** Avec la clé d'envoi du client : le même message renvoyé (file hors ligne) n'est enregistré qu'une fois. */
+    public void send(UUID userId, UUID conversationId, String body, String clientKey) {
         String text = clean(body);
+        String key = clientKey(clientKey);
         ClientConversation ref = reads.clientConversation(userId, conversationId).orElseThrow(ApiException::notFound);
         inSpace(ref.organizationId(), () -> post(conversations.findById(conversationId).orElseThrow(ApiException::notFound),
-                Side.CLIENT, userId, text));
+                Side.CLIENT, userId, text, key));
     }
 
     // ------------------------------------------------------------------ le coach (dans son espace)
@@ -150,10 +156,17 @@ public class CoachInquiryService {
 
     @Transactional
     public void coachSend(UUID conversationId, UUID coachUserId, String body) {
+        coachSend(conversationId, coachUserId, body, null);
+    }
+
+    @Transactional
+    public void coachSend(UUID conversationId, UUID coachUserId, String body, String clientKey) {
         coachSpace();
         String text = clean(body);
+        String key = clientKey(clientKey);
+        if (key != null && messages.existsByAuthorUserIdAndClientKey(coachUserId, key)) return;
         rateLimiter.check("coach-inquiry:reply:" + coachUserId, 300, Duration.ofHours(1));
-        post(conversations.findById(conversationId).orElseThrow(ApiException::notFound), Side.COACH, coachUserId, text);
+        post(conversations.findById(conversationId).orElseThrow(ApiException::notFound), Side.COACH, coachUserId, text, key);
     }
 
     /** Bloquer : la personne ne peut plus écrire (elle garde l'historique). */
@@ -168,14 +181,16 @@ public class CoachInquiryService {
     // ------------------------------------------------------------------ interne
 
     /** Enregistre le message ; prévient l'autre côté par email s'il avait tout lu. */
-    private UUID post(CoachConversation conversation, Side author, UUID authorId, String text) {
+    private UUID post(CoachConversation conversation, Side author, UUID authorId, String text, String clientKey) {
+        // Déjà reçu (renvoi de la file hors ligne) : rien de plus, ni message ni email.
+        if (clientKey != null && messages.existsByAuthorUserIdAndClientKey(authorId, clientKey)) return conversation.getId();
         if (author == Side.CLIENT) {
             if (conversation.isBlocked()) throw ApiException.forbidden("error.inquiry.blocked");
             rateLimiter.check("coach-inquiry:send:" + authorId, 60, Duration.ofHours(1));
         }
         boolean notify = conversation.record(author, text, clock.instant());
         conversations.saveAndFlush(conversation);
-        messages.saveAndFlush(new CoachMessage(conversation.getId(), author, authorId, text));
+        messages.saveAndFlush(new CoachMessage(conversation.getId(), author, authorId, text).withClientKey(clientKey));
         if (notify) {
             UUID organizationId = conversation.getOrganizationId();
             UUID conversationId = conversation.getId();
@@ -186,6 +201,13 @@ public class CoachInquiryService {
             });
         }
         return conversation.getId();
+    }
+
+    private static String clientKey(String raw) {
+        if (raw == null || raw.isBlank()) return null;
+        String key = raw.strip();
+        if (key.length() > 64) throw ApiException.invalid("Idempotency-Key", "SIZE", "error.deliverable.keyTooLong");
+        return key;
     }
 
     private List<CoachMessage> history(UUID conversationId) {

@@ -186,7 +186,7 @@ Details** (RFC 9457), type `application/problem+json` :
 | Journaux | Jamais de jeton, de mot de passe ni de contenu de livrable. Identifiant de trace sur chaque requête. Pas de SQL affiché en production. |
 | Énumération | Mot de passe oublié et inscription répondent de la même façon que l'email existe ou non. |
 | Paiement | Le retour PayDunya est vérifié (signature et appel de confirmation au fournisseur) avant de modifier l'abonnement ; idempotent sur la référence. |
-| Idempotence | En-tête `Idempotency-Key` accepté sur les créations sensibles au double clic : rendu de livrable, invitations groupées, paiement, message de discussion (file d'envoi hors ligne). |
+| Idempotence | En-tête `Idempotency-Key` accepté sur les créations sensibles au double clic : rendu de livrable, invitations groupées, paiement, message de discussion et réponse dans un échange avec un coach (file d'envoi hors ligne). |
 
 ---
 
@@ -742,11 +742,11 @@ contenu des messages, seulement un lien vers l'échange. Messages de 4 000 carac
 | GET | `/coach-conversations` | toute personne connectée | ses échanges : coach, dernier message, `unread`, `blocked` |
 | POST | `/coach-conversations` | idem, 20 par jour | `{coachSlug, body}` → 201 `{id}` ; ajoute le message à l'échange s'il existe déjà. 409 `OWN_SPACE` (membre de l'espace du coach), 403 si bloqué |
 | GET | `/coach-conversations/{id}` | la personne | le fil et ses messages |
-| POST | `/coach-conversations/{id}/messages` | idem, 60 par heure | `{body}` → 204 ; 403 si le coach l'a bloquée |
+| POST | `/coach-conversations/{id}/messages` | idem, 60 par heure | `{body}` → 204 ; 403 si le coach l'a bloquée. En-tête `Idempotency-Key` facultatif : un renvoi avec la même clé (file hors ligne) n'enregistre rien de plus |
 | GET | `/orgs/{orgId}/inquiries` | admin d'un espace `COACH` | les demandes reçues : personne (nom, email), dernier message, `unread`, `blocked` |
 | GET | `/orgs/{orgId}/inquiries/unread` | idem | `{count}` : la pastille « Demandes » |
 | GET | `/orgs/{orgId}/inquiries/{id}` | idem | le fil et ses messages |
-| POST | `/orgs/{orgId}/inquiries/{id}/messages` | idem, 300 par heure | `{body}` → 204 ; la personne reçoit un email |
+| POST | `/orgs/{orgId}/inquiries/{id}/messages` | idem, 300 par heure | `{body}` → 204 ; la personne reçoit un email. En-tête `Idempotency-Key` facultatif : un renvoi avec la même clé (file hors ligne) n'enregistre rien de plus |
 | PUT | `/orgs/{orgId}/inquiries/{id}/blocked` | idem | `{blocked}` : la personne ne peut plus écrire (ou de nouveau) |
 
 ### 8.22 Espace de l'entrepreneur (étape 46)

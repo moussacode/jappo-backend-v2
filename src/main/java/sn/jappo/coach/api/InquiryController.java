@@ -9,6 +9,7 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
@@ -58,12 +59,14 @@ public class InquiryController {
         return CoachThreadResponse.of(inquiries.coachThread(id));
     }
 
-    @Operation(summary = "Répondre")
+    @Operation(summary = "Répondre", description = "En-tête Idempotency-Key facultatif (64 car.) : "
+            + "un message renvoyé avec la même clé (file d'envoi hors ligne) n'est enregistré qu'une fois.")
     @Authorize(Action.ORGANIZATION_UPDATE)
     @PostMapping("/{id}/messages")
     @ResponseStatus(HttpStatus.NO_CONTENT)
-    public void send(@PathVariable UUID orgId, @PathVariable UUID id, @Valid @RequestBody MessageRequest body) {
-        inquiries.coachSend(id, CurrentUser.require().id(), body.body());
+    public void send(@PathVariable UUID orgId, @PathVariable UUID id, @Valid @RequestBody MessageRequest body,
+                     @RequestHeader(value = "Idempotency-Key", required = false) String clientKey) {
+        inquiries.coachSend(id, CurrentUser.require().id(), body.body(), clientKey);
     }
 
     @Operation(summary = "Bloquer ou débloquer", description = "Bloquée, la personne ne peut plus écrire.")

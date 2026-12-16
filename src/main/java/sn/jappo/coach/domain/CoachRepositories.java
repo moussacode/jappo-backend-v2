@@ -75,6 +75,8 @@ public final class CoachRepositories {
 
     public interface CoachMessageRepository extends JpaRepository<CoachMessage, UUID> {
         List<CoachMessage> findTop300ByConversationIdOrderByCreatedAtDescIdDesc(UUID conversationId);
+
+        boolean existsByAuthorUserIdAndClientKey(UUID authorUserId, String clientKey);
     }
 
     public interface ClientProfileRepository extends JpaRepository<ClientProfile, UUID> {
