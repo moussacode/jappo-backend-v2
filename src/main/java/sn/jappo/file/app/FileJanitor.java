@@ -35,6 +35,8 @@ public class FileJanitor {
             new String[] {"deliverable_version", "file_id"},
             new String[] {"organization", "logo_file_id"},
             new String[] {"project", "logo_file_id"},
+            new String[] {"coach_offer", "cover_file_id"},
+            new String[] {"coach_profile", "cover_file_id"},
             new String[] {"message", "file_id"});
 
     private static final String UNREFERENCED = REFERENCES.stream()

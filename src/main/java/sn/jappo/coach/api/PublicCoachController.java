@@ -65,6 +65,12 @@ public class PublicCoachController {
                 .map(OfferDtos.PublicOfferResponse::of).toList());
     }
 
+    @Operation(summary = "Image de couverture du coach", description = "Public. 404 sans image.")
+    @GetMapping("/cover")
+    public ResponseEntity<InputStreamResource> cover(@PathVariable String slug) {
+        return Images.publicImage(profiles.publicCover(slug));
+    }
+
     @Operation(summary = "Photo du coach", description = "Public. Le logo de son espace.")
     @GetMapping("/photo")
     public ResponseEntity<InputStreamResource> photo(@PathVariable String slug) {

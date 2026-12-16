@@ -791,6 +791,28 @@ réponse que `/auth/login`, cookie de renouvellement compris) : le lien reçu pr
 à la personne, elle n'a plus à se connecter ensuite. La connexion par mot de passe exige toujours une
 adresse vérifiée : les réservations et les avis sont retrouvés par l'adresse du compte.
 
+### 8.24 Images de couverture (étape 48)
+
+Comme Fiverr : chaque offre et chaque page de coach peut porter une image, montrée en haut de sa
+carte dans l'annuaire et de sa page. C'est une photo déjà téléversée (`POST /orgs/{orgId}/files`),
+PNG, JPEG ou WebP (type lu sur le contenu), 3 Mo au plus ; sinon 422 `fileId` IMAGE ou SIZE. Sans
+image, l'écran montre une illustration du thème (spécialité principale du coach, sinon type de
+l'offre), servie par le front-end.
+
+| Méthode | Route | Qui | Effet |
+|---|---|---|---|
+| PUT / DELETE | `/orgs/{orgId}/offers/{id}/cover` | admin d'un espace de coach | `{fileId}` → l'offre ; DELETE la retire |
+| GET | `/orgs/{orgId}/offers/{id}/cover` | idem | l'image, même en brouillon (pas de cache) |
+| PUT / DELETE | `/orgs/{orgId}/coach-profile/cover` | idem | `{fileId}` → le profil ; 409 `NOT_SAVED` si le profil n'a jamais été enregistré |
+| GET | `/orgs/{orgId}/coach-profile/cover` | idem | l'image, même avant publication |
+| GET | `/public/offers/{slug}/cover`, `/public/coaches/{slug}/cover` | public | l'image d'une offre ou d'une page publiée, 404 sinon ; gardée un jour par le navigateur |
+
+Les réponses des offres (coach et public), du profil, de la page publique et des cartes de
+l'annuaire portent `coverKey` : null sans image, sinon une courte version à ajouter à l'adresse
+(`?v=`) pour que le navigateur reprenne la nouvelle image quand elle change. Les cartes d'offres de
+l'annuaire portent aussi `speciality`, la spécialité principale du coach, pour choisir
+l'illustration.
+
 ## 9. Correspondance écrans ↔ routes
 
 Chaque écran charge l'essentiel en **une** requête ; les panneaux en chargent une de plus.

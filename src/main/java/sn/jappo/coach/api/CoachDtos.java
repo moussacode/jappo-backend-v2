@@ -36,7 +36,7 @@ public final class CoachDtos {
                                        String countryCode, List<String> specialities, List<String> languages,
                                        boolean online, boolean onsite, String whatsapp, String linkedinUrl,
                                        boolean published, Instant publishedAt, boolean hidden, boolean hasPhoto,
-                                       List<String> specialityOptions, List<String> languageOptions) {
+                                       List<String> specialityOptions, List<String> languageOptions, String coverKey) {
         public static CoachProfileResponse of(Draft d) {
             CoachProfile p = d.profile();
             return new CoachProfileResponse(d.saved(), p.getSlug(), p.getHeadline(), p.getBio(), p.getCity(),
@@ -44,7 +44,7 @@ public final class CoachDtos {
                     p.getWhatsapp(), p.getLinkedinUrl(), p.isPublished(), p.getPublishedAt(), p.getHiddenAt() != null,
                     d.space().getLogoFileId() != null,
                     java.util.Arrays.stream(CoachProfile.Speciality.values()).map(Enum::name).toList(),
-                    CoachProfile.LANGUAGES);
+                    CoachProfile.LANGUAGES, OfferDtos.keyOf(p.getCoverFileId()));
         }
     }
 
@@ -52,11 +52,11 @@ public final class CoachDtos {
                                       String headline, String bio, String city, String countryCode,
                                       List<String> specialities, List<String> languages, boolean online,
                                       boolean onsite, String linkedinUrl, boolean hasPhoto,
-                                      List<OfferDtos.PublicOfferResponse> offers) {
+                                      List<OfferDtos.PublicOfferResponse> offers, String coverKey) {
         public static PublicCoachResponse of(PublicCoach c, List<OfferDtos.PublicOfferResponse> offers) {
             return new PublicCoachResponse(c.slug(), c.firstName(), c.lastName(), c.activityName(), c.headline(),
                     c.bio(), c.city(), c.countryCode(), c.specialities(), c.languages(), c.online(), c.onsite(),
-                    c.linkedinUrl(), c.photoFileId() != null, offers);
+                    c.linkedinUrl(), c.photoFileId() != null, offers, OfferDtos.keyOf(c.coverFileId()));
         }
     }
 }

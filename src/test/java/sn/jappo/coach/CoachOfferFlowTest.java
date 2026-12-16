@@ -4,13 +4,20 @@ import org.junit.jupiter.api.Test;
 import sn.jappo.support.IntegrationTest;
 import tools.jackson.databind.JsonNode;
 
+import org.springframework.http.HttpHeaders;
+import org.springframework.mock.web.MockMultipartFile;
+import org.springframework.test.web.servlet.MvcResult;
+
+import java.nio.charset.StandardCharsets;
 import java.time.Instant;
+import java.util.Base64;
 import java.time.temporal.ChronoUnit;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 
@@ -80,6 +87,66 @@ class CoachOfferFlowTest extends IntegrationTest {
         // Archivée : la page disparaît
         perform(put(org(coach, "/offers/" + id + "/status")), coach.accessToken(), "{\"status\":\"ARCHIVED\"}", 200);
         perform(get("/api/v1/public/offers/" + slug), null, null, 404);
+    }
+
+    /** Une image PNG de 1 × 1 pixel : le type est lu sur le contenu. */
+    private static final byte[] PNG = Base64.getDecoder().decode(
+            "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==");
+
+    private String upload(Account who, String name, String type, byte[] content) throws Exception {
+        var request = multipart(org(who, "/files")).file(new MockMultipartFile("file", name, type, content))
+                .header(HttpHeaders.AUTHORIZATION, "Bearer " + who.accessToken());
+        MvcResult result = mvc.perform(request).andReturn();
+        assertThat(result.getResponse().getStatus()).isEqualTo(201);
+        return json(result).get("id").asString();
+    }
+
+    @Test
+    void l_offre_et_la_page_du_coach_ont_une_image_de_couverture() throws Exception {
+        Account coach = coach();
+        JsonNode created = json(perform(post(org(coach, "/offers")), coach.accessToken(),
+                offer("WORKSHOP", "Atelier finance", 10, true, null), 201));
+        String id = created.get("id").asString();
+        String slug = created.get("slug").asString();
+        assertThat(created.get("coverKey").isNull()).isTrue();
+
+        // Un PDF n'est pas une image
+        String pdf = upload(coach, "plan.pdf", "application/pdf",
+                "%PDF-1.4\n1 0 obj << /Type /Catalog >> endobj\ntrailer << /Root 1 0 R >>\n%%EOF\n".getBytes(StandardCharsets.US_ASCII));
+        perform(put(org(coach, "/offers/" + id + "/cover")), coach.accessToken(), "{\"fileId\":\"" + pdf + "\"}", 422);
+
+        String png = upload(coach, "couverture.png", "image/png", PNG);
+        JsonNode withCover = json(perform(put(org(coach, "/offers/" + id + "/cover")), coach.accessToken(),
+                "{\"fileId\":\"" + png + "\"}", 200));
+        assertThat(withCover.get("coverKey").asString()).isEqualTo(png.substring(0, 8));
+        // Vue du coach même en brouillon ; le public ne la voit qu'une fois l'offre publiée
+        assertThat(perform(get(org(coach, "/offers/" + id + "/cover")), coach.accessToken(), null, 200).getResponse()
+                .getContentType()).isEqualTo("image/png");
+        perform(get("/api/v1/public/offers/" + slug + "/cover"), null, null, 404);
+        perform(put(org(coach, "/offers/" + id + "/status")), coach.accessToken(), "{\"status\":\"PUBLISHED\"}", 200);
+        assertThat(json(perform(get("/api/v1/public/offers/" + slug), null, null, 200)).get("coverKey").asString())
+                .isEqualTo(png.substring(0, 8));
+        perform(get("/api/v1/public/offers/" + slug + "/cover"), null, null, 200);
+
+        JsonNode removed = json(perform(delete(org(coach, "/offers/" + id + "/cover")), coach.accessToken(), null, 200));
+        assertThat(removed.get("coverKey").isNull()).isTrue();
+        perform(get("/api/v1/public/offers/" + slug + "/cover"), null, null, 404);
+
+        // La page du coach : il faut l'avoir enregistrée
+        String cover = upload(coach, "bandeau.png", "image/png", PNG);
+        perform(put(org(coach, "/coach-profile/cover")), coach.accessToken(), "{\"fileId\":\"" + cover + "\"}", 409);
+        String profileSlug = "awa-finance-" + UUID.randomUUID().toString().substring(0, 6);
+        perform(put(org(coach, "/coach-profile")), coach.accessToken(), """
+                {"slug":"%s","headline":"Finance pour TPE","bio":null,"city":"Dakar","countryCode":"SN",
+                 "specialities":["FINANCE"],"languages":["fr"],"online":true,"onsite":false,"whatsapp":null,
+                 "linkedinUrl":null,"published":true}
+                """.formatted(profileSlug), 200);
+        JsonNode profile = json(perform(put(org(coach, "/coach-profile/cover")), coach.accessToken(),
+                "{\"fileId\":\"" + cover + "\"}", 200));
+        assertThat(profile.get("coverKey").asString()).isEqualTo(cover.substring(0, 8));
+        assertThat(json(perform(get("/api/v1/public/coaches/" + profileSlug), null, null, 200)).get("coverKey").asString())
+                .isEqualTo(cover.substring(0, 8));
+        perform(get("/api/v1/public/coaches/" + profileSlug + "/cover"), null, null, 200);
     }
 
     @Test

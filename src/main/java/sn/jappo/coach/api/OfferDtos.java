@@ -23,6 +23,17 @@ public final class OfferDtos {
     private OfferDtos() {
     }
 
+    /**
+     * Version de l'image de couverture, ajoutée à son adresse pour que le navigateur reprenne la
+     * nouvelle quand elle change (null : pas d'image, l'écran montre une illustration).
+     */
+    static String keyOf(UUID fileId) {
+        return fileId == null ? null : fileId.toString().substring(0, 8);
+    }
+
+    public record CoverRequest(@NotNull UUID fileId) {
+    }
+
     /** Durée : 15 minutes à 52 semaines (un programme se compte en semaines à l'écran). */
     public record OfferRequest(
             CoachOffer.Kind kind,
@@ -52,7 +63,7 @@ public final class OfferDtos {
     public record OfferResponse(UUID id, String kind, String slug, String title, String summary, String description,
                                 boolean online, String location, int durationMinutes, Integer priceAmount,
                                 String currency, int capacity, String status, Instant publishedAt, boolean hidden,
-                                long upcomingSlots, Instant nextAt, List<SlotResponse> slots) {
+                                long upcomingSlots, Instant nextAt, List<SlotResponse> slots, String coverKey) {
         public static OfferResponse of(OfferView v, Instant now, boolean withSlots) {
             CoachOffer o = v.offer();
             Instant next = v.slots().stream().filter(s -> !s.isCancelled() && s.getStartsAt().isAfter(now))
@@ -60,20 +71,21 @@ public final class OfferDtos {
             return new OfferResponse(o.getId(), o.getKind().name(), o.getSlug(), o.getTitle(), o.getSummary(),
                     o.getDescription(), o.isOnline(), o.getLocation(), o.getDurationMinutes(), o.getPriceAmount(),
                     o.getCurrency(), o.getCapacity(), o.getStatus().name(), o.getPublishedAt(), o.getHiddenAt() != null,
-                    v.upcoming(now), next, withSlots ? v.slots().stream().map(SlotResponse::of).toList() : List.of());
+                    v.upcoming(now), next, withSlots ? v.slots().stream().map(SlotResponse::of).toList() : List.of(),
+                    keyOf(o.getCoverFileId()));
         }
     }
 
     public record PublicOfferResponse(String slug, String kind, String title, String summary, String description,
                                       boolean online, String location, int durationMinutes, Integer priceAmount,
                                       String currency, int capacity, Instant nextAt, PublicCoachCard coach,
-                                      List<PublicSlotResponse> slots) {
+                                      List<PublicSlotResponse> slots, String coverKey) {
         static PublicOfferResponse of(PublicOffer o, Instant nextAt, List<PublicSlot> slots) {
             return new PublicOfferResponse(o.slug(), o.kind(), o.title(), o.summary(), o.description(), o.online(),
                     o.location(), o.durationMinutes(), o.priceAmount(), o.currency(), o.capacity(), nextAt,
                     new PublicCoachCard(o.coachSlug(), o.coachFirstName(), o.coachLastName(), o.activityName(), o.coachHasPhoto()),
                     slots.stream().map(s -> new PublicSlotResponse(s.id(), s.startsAt(), s.endsAt(),
-                            Math.max(0, s.capacity() - s.seatsTaken()))).toList());
+                            Math.max(0, s.capacity() - s.seatsTaken()))).toList(), keyOf(o.coverFileId()));
         }
 
         public static PublicOfferResponse of(PublicOfferPage page) {

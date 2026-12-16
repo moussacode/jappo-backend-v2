@@ -9,6 +9,7 @@ import java.time.Instant;
 import java.util.Arrays;
 import java.util.Collection;
 import java.util.List;
+import java.util.UUID;
 
 /**
  * Profil public d'un coach indépendant : la page qu'il partage (/c/{slug}). Un par espace de coach.
@@ -67,6 +68,10 @@ public class CoachProfile extends TenantEntity {
     @Column(name = "hidden_at")
     private Instant hiddenAt;
 
+    /** Image de couverture de la page et de la carte du coach ; sans elle, une illustration selon sa spécialité. */
+    @Column(name = "cover_file_id")
+    private UUID coverFileId;
+
     protected CoachProfile() {
     }
 
@@ -112,6 +117,11 @@ public class CoachProfile extends TenantEntity {
     public String getLinkedinUrl() { return linkedinUrl; }
     public Instant getPublishedAt() { return publishedAt; }
     public Instant getHiddenAt() { return hiddenAt; }
+    public UUID getCoverFileId() { return coverFileId; }
+
+    public void setCover(UUID fileId) {
+        this.coverFileId = fileId;
+    }
 
     /** Masqué par l'équipe de la plateforme (console) : disparaît des pages publiques et de l'annuaire. */
     public void setHidden(boolean hidden, Instant now) {

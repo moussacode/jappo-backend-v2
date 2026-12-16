@@ -30,7 +30,7 @@ public class CoachReads {
     public record PublicCoach(UUID organizationId, String slug, String firstName, String lastName, String activityName,
                               String headline, String bio, String city, String countryCode, List<String> specialities,
                               List<String> languages, boolean online, boolean onsite, String whatsapp,
-                              String linkedinUrl, UUID photoFileId) {
+                              String linkedinUrl, UUID photoFileId, UUID coverFileId) {
     }
 
     /** L'adresse est-elle prise par un autre espace ? */
@@ -49,7 +49,8 @@ public class CoachReads {
     public record PublicOffer(UUID organizationId, String slug, String kind, String title, String summary,
                               String description, boolean online, String location, int durationMinutes,
                               Integer priceAmount, String currency, int capacity, String coachSlug,
-                              String coachFirstName, String coachLastName, String activityName, boolean coachHasPhoto) {
+                              String coachFirstName, String coachLastName, String activityName, boolean coachHasPhoto,
+                              UUID coverFileId) {
     }
 
     public record PublicSlot(UUID id, Instant startsAt, Instant endsAt, int capacity, int seatsTaken) {
@@ -58,6 +59,7 @@ public class CoachReads {
     private static final String OFFER_SELECT = """
             SELECT BIN_TO_UUID(f.organization_id) AS org_id, f.slug, f.kind, f.title, f.summary, f.description,
               f.online, f.location, f.duration_minutes, f.price_amount, f.currency, f.capacity,
+              BIN_TO_UUID(f.cover_file_id) AS cover_id,
               p.slug AS coach_slug, o.name AS activity_name, o.logo_file_id IS NOT NULL AS has_photo,
               (SELECT u.first_name FROM member m JOIN user_account u ON u.id = m.user_id
                  WHERE m.organization_id = o.id AND m.role = 'ADMIN' AND m.removed_at IS NULL
@@ -113,12 +115,17 @@ public class CoachReads {
                 rs.getString("title"), rs.getString("summary"), rs.getString("description"), rs.getBoolean("online"),
                 rs.getString("location"), rs.getInt("duration_minutes"), priceAmount, rs.getString("currency"),
                 rs.getInt("capacity"), rs.getString("coach_slug"), rs.getString("first_name"), rs.getString("last_name"),
-                rs.getString("activity_name"), rs.getBoolean("has_photo"));
+                rs.getString("activity_name"), rs.getBoolean("has_photo"), uuid(rs.getString("cover_id")));
+    }
+
+    private static UUID uuid(String value) {
+        return value == null ? null : UUID.fromString(value);
     }
 
     private static final String COACH_SELECT = """
             SELECT BIN_TO_UUID(p.organization_id) AS org_id, p.slug, p.headline, p.bio, p.city, p.country_code,
               p.specialities, p.languages, p.online, p.onsite, p.whatsapp, p.linkedin_url,
+              BIN_TO_UUID(p.cover_file_id) AS cover_id,
               o.name AS activity_name, BIN_TO_UUID(o.logo_file_id) AS photo_id,
               (SELECT u.first_name FROM member m JOIN user_account u ON u.id = m.user_id
                  WHERE m.organization_id = o.id AND m.role = 'ADMIN' AND m.removed_at IS NULL
@@ -144,7 +151,7 @@ public class CoachReads {
                 rs.getString("headline"), rs.getString("bio"), rs.getString("city"), rs.getString("country_code"),
                 CoachProfile.split(rs.getString("specialities")), CoachProfile.split(rs.getString("languages")),
                 rs.getBoolean("online"), rs.getBoolean("onsite"), rs.getString("whatsapp"), rs.getString("linkedin_url"),
-                photo == null ? null : UUID.fromString(photo));
+                photo == null ? null : UUID.fromString(photo), uuid(rs.getString("cover_id")));
     }
 
     /** Une réservation retrouvée par le secret de son lien d'annulation, et la structure qui la porte. */

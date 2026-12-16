@@ -12,11 +12,13 @@ import sn.jappo.file.app.FileService;
 import sn.jappo.organization.app.OrganizationService;
 import sn.jappo.organization.domain.Organization;
 import sn.jappo.shared.error.ApiException;
+import sn.jappo.shared.security.CurrentMember;
 import sn.jappo.shared.tenant.TenantContext;
 
 import java.time.Clock;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.UUID;
 import java.util.regex.Pattern;
 
 /**
@@ -33,15 +35,18 @@ public class CoachProfileService {
     private final CoachReads reads;
     private final OrganizationService organizations;
     private final FileService files;
+    private final CoverImages covers;
     private final Clock clock;
     private final TransactionTemplate readOnly;
 
     public CoachProfileService(CoachProfileRepository profiles, CoachReads reads, OrganizationService organizations,
-                               FileService files, Clock clock, PlatformTransactionManager transactionManager) {
+                               FileService files, CoverImages covers, Clock clock,
+                               PlatformTransactionManager transactionManager) {
         this.profiles = profiles;
         this.reads = reads;
         this.organizations = organizations;
         this.files = files;
+        this.covers = covers;
         this.clock = clock;
         this.readOnly = new TransactionTemplate(transactionManager);
         this.readOnly.setReadOnly(true);
@@ -105,6 +110,38 @@ public class CoachProfileService {
         if (coach.photoFileId() == null) throw ApiException.notFound();
         return TenantContext.callAs(coach.organizationId(),
                 () -> readOnly.execute(s -> files.open(files.get(coach.photoFileId()))));
+    }
+
+    /** Image de couverture de la page : le profil doit déjà être enregistré. */
+    @Transactional
+    public Draft setCover(CurrentMember current, UUID fileId) {
+        Organization space = coachSpace();
+        CoachProfile profile = profiles.findFirstBy()
+                .orElseThrow(() -> ApiException.conflict("NOT_SAVED", "error.coachProfile.saveFirst"));
+        profile.setCover(covers.claim(current, fileId).getId());
+        profiles.flush();
+        return new Draft(profile, true, space);
+    }
+
+    @Transactional
+    public Draft removeCover() {
+        Organization space = coachSpace();
+        CoachProfile profile = profiles.findFirstBy().orElseThrow(ApiException::notFound);
+        profile.setCover(null);
+        profiles.flush();
+        return new Draft(profile, true, space);
+    }
+
+    @Transactional(readOnly = true)
+    public FileService.Download cover() {
+        coachSpace();
+        return covers.open(profiles.findFirstBy().map(CoachProfile::getCoverFileId).orElse(null));
+    }
+
+    /** La couverture de la page publique. */
+    public FileService.Download publicCover(String slug) {
+        PublicCoach coach = published(slug);
+        return covers.openPublic(coach.organizationId(), coach.coverFileId());
     }
 
     /** Un profil public n'a de sens que dans l'espace d'un coach indépendant. */

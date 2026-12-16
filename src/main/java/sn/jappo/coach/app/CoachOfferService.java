@@ -7,7 +7,9 @@ import sn.jappo.coach.domain.CoachRepositories.CoachOfferRepository;
 import sn.jappo.coach.domain.CoachRepositories.OfferSlotRepository;
 import sn.jappo.coach.domain.OfferSlot;
 import sn.jappo.coach.read.CoachReads;
+import sn.jappo.file.app.FileService;
 import sn.jappo.organization.app.OrganizationService;
+import sn.jappo.shared.security.CurrentMember;
 import sn.jappo.shared.error.ApiException;
 
 import java.text.Normalizer;
@@ -36,15 +38,18 @@ public class CoachOfferService {
     private final CoachReads reads;
     private final OfferBookingService bookings;
     private final OrganizationService organizations;
+    private final CoverImages covers;
     private final Clock clock;
 
     public CoachOfferService(CoachOfferRepository offers, OfferSlotRepository slots, CoachReads reads,
-                             OfferBookingService bookings, OrganizationService organizations, Clock clock) {
+                             OfferBookingService bookings, OrganizationService organizations, CoverImages covers,
+                             Clock clock) {
         this.offers = offers;
         this.slots = slots;
         this.reads = reads;
         this.bookings = bookings;
         this.organizations = organizations;
+        this.covers = covers;
         this.clock = clock;
     }
 
@@ -102,6 +107,37 @@ public class CoachOfferService {
         CoachOffer offer = offers.findById(id).orElseThrow(ApiException::notFound);
         offer.changeStatus(status, clock.instant());
         return new OfferView(offer, slots.findByOfferIdOrderByStartsAt(id));
+    }
+
+    /** Image de couverture : une photo déjà téléversée par le coach. */
+    @Transactional
+    public OfferView setCover(CurrentMember current, UUID id, UUID fileId) {
+        coachSpace();
+        CoachOffer offer = offers.findById(id).orElseThrow(ApiException::notFound);
+        offer.setCover(covers.claim(current, fileId).getId());
+        offers.flush();
+        return new OfferView(offer, slots.findByOfferIdOrderByStartsAt(id));
+    }
+
+    @Transactional
+    public OfferView removeCover(UUID id) {
+        coachSpace();
+        CoachOffer offer = offers.findById(id).orElseThrow(ApiException::notFound);
+        offer.setCover(null);
+        offers.flush();
+        return new OfferView(offer, slots.findByOfferIdOrderByStartsAt(id));
+    }
+
+    @Transactional(readOnly = true)
+    public FileService.Download cover(UUID id) {
+        coachSpace();
+        return covers.open(offers.findById(id).orElseThrow(ApiException::notFound).getCoverFileId());
+    }
+
+    /** La couverture d'une offre publiée, pour le public. */
+    public FileService.Download publicCover(String slug) {
+        CoachReads.PublicOffer offer = reads.publishedOffer(slug).orElseThrow(ApiException::notFound);
+        return covers.openPublic(offer.organizationId(), offer.coverFileId());
     }
 
     /** Ajoute des créneaux ; la fin vient de la durée de l'offre. Un même début n'est pas doublé. */

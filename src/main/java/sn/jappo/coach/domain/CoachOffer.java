@@ -8,6 +8,7 @@ import jakarta.persistence.Table;
 import sn.jappo.shared.domain.TenantEntity;
 
 import java.time.Instant;
+import java.util.UUID;
 
 /**
  * Une offre d'un coach indépendant (étape 43) : un atelier en groupe, une séance individuelle ou un
@@ -67,6 +68,10 @@ public class CoachOffer extends TenantEntity {
     @Column(name = "hidden_at")
     private Instant hiddenAt;
 
+    /** Image de couverture (cartes et page de l'offre) ; sans elle, une illustration selon le type. */
+    @Column(name = "cover_file_id")
+    private UUID coverFileId;
+
     protected CoachOffer() {
     }
 
@@ -111,6 +116,11 @@ public class CoachOffer extends TenantEntity {
     public Status getStatus() { return status; }
     public Instant getPublishedAt() { return publishedAt; }
     public Instant getHiddenAt() { return hiddenAt; }
+    public UUID getCoverFileId() { return coverFileId; }
+
+    public void setCover(UUID fileId) {
+        this.coverFileId = fileId;
+    }
 
     /** Masqué par l'équipe de la plateforme (console) : disparaît des pages publiques et de l'annuaire. */
     public void setHidden(boolean hidden, Instant now) {
