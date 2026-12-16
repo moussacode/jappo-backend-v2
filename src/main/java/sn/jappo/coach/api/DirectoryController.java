@@ -60,6 +60,30 @@ public class DirectoryController {
                 page, size, PAGE_SIZE, DirectoryOfferResponse::of);
     }
 
+    @Operation(summary = "Coachs à la une", description = "Public. Choisis par l'équipe de la plateforme, pour une "
+            + "durée limitée ; le plus récent d'abord. Souvent vide.")
+    @GetMapping("/api/v1/public/featured-coaches")
+    public Items<DirectoryDtos.FeaturedCoachResponse> featured() {
+        return new Items<>(directory.featured().stream().map(DirectoryDtos.FeaturedCoachResponse::of).toList());
+    }
+
+    @Operation(summary = "Agenda des ateliers et programmes", description = "Public, par pages (50 par défaut). Les "
+            + "dates à venir, dans l'ordre ; complètes comprises (seatsLeft = 0). Mêmes filtres que les offres ; "
+            + "kind : WORKSHOP ou PROGRAM.")
+    @GetMapping("/api/v1/public/agenda")
+    public PageResponse<DirectoryDtos.AgendaItemResponse> agenda(@RequestParam(required = false) String q,
+                                                   @RequestParam(required = false) String speciality,
+                                                   @RequestParam(required = false) String language,
+                                                   @RequestParam(required = false) String country,
+                                                   @RequestParam(required = false) String format,
+                                                   @RequestParam(required = false) String kind,
+                                                   @RequestParam(defaultValue = "false") boolean free,
+                                                   @RequestParam(required = false) Integer page,
+                                                   @RequestParam(required = false) Integer size) {
+        return PageResponse.slice(directory.agenda(new Filters(q, blank(speciality), blank(language), blank(country), blank(format), free, blank(kind))),
+                page, size, PageResponse.DEFAULT_SIZE, DirectoryDtos.AgendaItemResponse::of);
+    }
+
     @Operation(summary = "Pays des coachs publiés", description = "Codes ISO, pour le filtre « Pays » de l'annuaire.")
     @GetMapping("/api/v1/public/coach-countries")
     public Items<String> countries() {

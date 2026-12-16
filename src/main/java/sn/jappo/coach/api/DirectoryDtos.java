@@ -6,8 +6,13 @@ import sn.jappo.coach.read.CoachReads.DirectoryCoach;
 import sn.jappo.coach.read.CoachReads.PublicCoach;
 import sn.jappo.coach.read.CoachReads.PublicOffer;
 
+import sn.jappo.coach.app.CoachDirectoryService.AgendaItem;
+import sn.jappo.coach.app.CoachDirectoryService.FeaturedItem;
+import sn.jappo.coach.read.CoachReads.CoachProof;
+
 import java.time.Instant;
 import java.util.List;
+import java.util.UUID;
 
 /** Annuaire « Trouver un coach » (docs/api.md, § 8.20). */
 public final class DirectoryDtos {
@@ -44,6 +49,29 @@ public final class DirectoryDtos {
                             o.coachHasPhoto()), item.rating().count() == 0 ? null : item.rating().average(),
                     item.rating().count(), OfferDtos.keyOf(o.coverFileId()),
                     item.coach() == null || item.coach().specialities().isEmpty() ? null : item.coach().specialities().get(0));
+        }
+    }
+
+    /** Ce qu'un coach a déjà fait sur JAPPO : la ligne de chiffres sous son nom. */
+    public record CoachProofResponse(int sessions, int people, Instant since) {
+        public static CoachProofResponse of(CoachProof p) {
+            return new CoachProofResponse(p.sessions(), p.people(), p.since());
+        }
+    }
+
+    public record FeaturedCoachResponse(DirectoryCoachResponse coach, CoachProofResponse proof) {
+        public static FeaturedCoachResponse of(FeaturedItem item) {
+            return new FeaturedCoachResponse(DirectoryCoachResponse.of(item.coach()), CoachProofResponse.of(item.proof()));
+        }
+    }
+
+    /** Une date de l'agenda et l'offre qu'elle porte. */
+    public record AgendaItemResponse(UUID slotId, Instant startsAt, Instant endsAt, int seatsLeft, int capacity,
+                                     DirectoryOfferResponse offer) {
+        public static AgendaItemResponse of(AgendaItem item) {
+            var s = item.slot();
+            return new AgendaItemResponse(s.id(), s.startsAt(), s.endsAt(), Math.max(0, s.capacity() - s.seatsTaken()),
+                    s.capacity(), DirectoryOfferResponse.of(item.offer()));
         }
     }
 }

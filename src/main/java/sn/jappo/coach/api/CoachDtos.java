@@ -52,11 +52,14 @@ public final class CoachDtos {
                                       String headline, String bio, String city, String countryCode,
                                       List<String> specialities, List<String> languages, boolean online,
                                       boolean onsite, String linkedinUrl, boolean hasPhoto,
-                                      List<OfferDtos.PublicOfferResponse> offers, String coverKey) {
-        public static PublicCoachResponse of(PublicCoach c, List<OfferDtos.PublicOfferResponse> offers) {
+                                      List<OfferDtos.PublicOfferResponse> offers, String coverKey,
+                                      DirectoryDtos.CoachProofResponse proof) {
+        public static PublicCoachResponse of(PublicCoach c, List<OfferDtos.PublicOfferResponse> offers,
+                                             sn.jappo.coach.read.CoachReads.CoachProof proof) {
             return new PublicCoachResponse(c.slug(), c.firstName(), c.lastName(), c.activityName(), c.headline(),
                     c.bio(), c.city(), c.countryCode(), c.specialities(), c.languages(), c.online(), c.onsite(),
-                    c.linkedinUrl(), c.photoFileId() != null, offers, OfferDtos.keyOf(c.coverFileId()));
+                    c.linkedinUrl(), c.photoFileId() != null, offers, OfferDtos.keyOf(c.coverFileId()),
+                    DirectoryDtos.CoachProofResponse.of(proof));
         }
     }
 }

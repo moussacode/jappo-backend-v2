@@ -31,11 +31,14 @@ public class PublicCoachController {
     private final CoachProfileService profiles;
     private final CoachOfferService offers;
     private final CoachReviewService reviews;
+    private final sn.jappo.coach.app.CoachDirectoryService directory;
 
-    public PublicCoachController(CoachProfileService profiles, CoachOfferService offers, CoachReviewService reviews) {
+    public PublicCoachController(CoachProfileService profiles, CoachOfferService offers, CoachReviewService reviews,
+                                 sn.jappo.coach.app.CoachDirectoryService directory) {
         this.profiles = profiles;
         this.offers = offers;
         this.reviews = reviews;
+        this.directory = directory;
     }
 
     /** Un avis public : prénom et initiale, jamais l'adresse. */
@@ -57,12 +60,13 @@ public class PublicCoachController {
                 r.reviews().stream().map(ReviewItem::of).toList());
     }
 
-    @Operation(summary = "Profil public d'un coach", description = "Public. 404 si non publié ou masqué.")
+    @Operation(summary = "Profil public d'un coach", description = "Public. 404 si non publié ou masqué. "
+            + "proof : dates passées avec du monde, personnes accueillies, publié depuis.")
     @GetMapping
     public PublicCoachResponse get(@PathVariable String slug) {
         var coach = profiles.published(slug);
         return PublicCoachResponse.of(coach, offers.publicOffers(coach.organizationId()).stream()
-                .map(OfferDtos.PublicOfferResponse::of).toList());
+                .map(OfferDtos.PublicOfferResponse::of).toList(), directory.proof(coach.organizationId()));
     }
 
     @Operation(summary = "Image de couverture du coach", description = "Public. 404 sans image.")

@@ -108,6 +108,13 @@ public class PlatformConsole {
         record(actor, hidden ? Action.COACH_PROFILE_HIDDEN : Action.COACH_PROFILE_SHOWN, TargetType.COACH_PROFILE, profileId, slug, reason);
     }
 
+    /** Coach à la une (étape 51) : choisi par l'équipe, jusqu'à une date ; null le retire. */
+    public void setCoachProfileFeatured(AuthUser actor, UUID profileId, java.time.Instant until, String reason) {
+        String slug = coaches.setProfileFeatured(profileId, until);
+        String detail = (until == null ? "" : until.toString()) + (reason == null || reason.isBlank() ? "" : (until == null ? "" : " · ") + reason.trim());
+        record(actor, until == null ? Action.COACH_UNFEATURED : Action.COACH_FEATURED, TargetType.COACH_PROFILE, profileId, slug, detail);
+    }
+
     public void setOfferHidden(AuthUser actor, UUID offerId, boolean hidden, String reason) {
         String title = coaches.setOfferHidden(offerId, hidden);
         record(actor, hidden ? Action.OFFER_HIDDEN : Action.OFFER_SHOWN, TargetType.OFFER, offerId, title, reason);

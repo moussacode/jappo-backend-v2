@@ -116,6 +116,14 @@ public class PlatformController {
         console.setCoachProfileHidden(CurrentUser.require(), id, body.hidden(), body.reason());
     }
 
+    @Operation(summary = "Mettre un coach à la une", description = "Équipe de la plateforme. until : fin de la mise à "
+            + "la une (au plus 92 jours) ; null la retire. Noté au journal.")
+    @PutMapping("/coaches/{id}/featured")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void featureCoach(@PathVariable UUID id, @Valid @RequestBody PlatformDtos.FeaturedRequest body) {
+        console.setCoachProfileFeatured(CurrentUser.require(), id, body.until(), body.reason());
+    }
+
     @Operation(summary = "Masquer ou rétablir une offre", description = "Équipe de la plateforme ; motif au journal.")
     @PutMapping("/coach-offers/{id}/hidden")
     @ResponseStatus(HttpStatus.NO_CONTENT)

@@ -81,4 +81,82 @@ class CoachDirectoryFlowTest extends IntegrationTest {
         perform(get("/api/v1/public/offers/" + offer.get("slug").asString()), null, null, 404);
         assertThat(json(perform(get("/api/v1/public/coaches?q=" + word), null, null, 200)).get("items").get(0).get("offers").asInt()).isZero();
     }
+
+    @Test
+    void agenda_preuves_et_coach_a_la_une_choisi_par_la_console() throws Exception {
+        String email = uniqueEmail("coach");
+        perform(post("/api/v1/auth/signup"), null, """
+                {"firstName":"Rado","lastName":"Rakoto","email":"%s","password":"%s","kind":"COACH"}
+                """.formatted(email, PASSWORD), 202);
+        perform(post("/api/v1/auth/email/verify"), null,
+                "{\"token\":\"" + mailer.lastToken(email, "/verifier-email?token=") + "\"}", 200);
+        Account account = login(email, PASSWORD);
+        String orgId = json(perform(get("/api/v1/me"), account.accessToken(), null, 200))
+                .get("memberships").get(0).get("organizationId").asString();
+        Account coach = new Account(email, account.accessToken(), account.refreshCookie(), UUID.fromString(orgId), null);
+        String word = "vanille" + System.nanoTime() % 1000000;
+        String slug = "rado-" + System.nanoTime() % 100000;
+        perform(put(org(coach, "/coach-profile")), coach.accessToken(), """
+                {"slug":"%s","headline":"Atelier %s","bio":"","city":"Moroni","countryCode":"km",
+                 "specialities":["MARKETING"],"languages":["fr"],"online":true,"onsite":false,
+                 "whatsapp":"","linkedinUrl":"","published":true}
+                """.formatted(slug, word), 200);
+        JsonNode offer = json(perform(post(org(coach, "/offers")), coach.accessToken(), """
+                {"kind":"WORKSHOP","title":"Vendre en ligne %s","online":true,"durationMinutes":120,"currency":"XOF","capacity":5}
+                """.formatted(word), 201));
+        String offerId = offer.get("id").asString();
+        Instant first = clock.instant().plus(1, ChronoUnit.DAYS).truncatedTo(ChronoUnit.HOURS);
+        Instant second = first.plus(7, ChronoUnit.DAYS);
+        perform(post(org(coach, "/offers/" + offerId + "/slots")), coach.accessToken(),
+                "{\"startsAt\":[\"" + first + "\",\"" + second + "\"]}", 200);
+        perform(put(org(coach, "/offers/" + offerId + "/status")), coach.accessToken(), "{\"status\":\"PUBLISHED\"}", 200);
+
+        // L'agenda montre les deux dates de l'atelier, dans l'ordre, avec les places
+        JsonNode agenda = json(perform(get("/api/v1/public/agenda?q=" + word), null, null, 200)).get("items");
+        assertThat(agenda).hasSize(2);
+        assertThat(agenda.get(0).get("startsAt").asString()).isEqualTo(first.toString());
+        assertThat(agenda.get(0).get("seatsLeft").asInt()).isEqualTo(5);
+        assertThat(agenda.get(0).get("offer").get("coach").get("slug").asString()).isEqualTo(slug);
+        assertThat(json(perform(get("/api/v1/public/agenda?q=" + word + "&kind=PROGRAM"), null, null, 200)).get("items")).isEmpty();
+
+        // Preuves : rien au départ ; une date passée avec une personne compte pour une séance
+        JsonNode proof = json(perform(get("/api/v1/public/coaches/" + slug), null, null, 200)).get("proof");
+        assertThat(proof.get("sessions").asInt()).isZero();
+        assertThat(proof.get("since").isNull()).isFalse();
+        String slotId = json(perform(get("/api/v1/public/offers/" + offer.get("slug").asString()), null, null, 200)).get("slots").get(0).get("id").asString();
+        perform(post("/api/v1/public/offers/" + offer.get("slug").asString() + "/bookings"), null, """
+                {"slotId":"%s","name":"Kofi Mensah","email":"%s","idempotencyKey":"%s"}
+                """.formatted(slotId, uniqueEmail("kofi"), UUID.randomUUID()), 201);
+        clock.advance(java.time.Duration.ofDays(2));
+        try {
+            proof = json(perform(get("/api/v1/public/coaches/" + slug), null, null, 200)).get("proof");
+            assertThat(proof.get("sessions").asInt()).isEqualTo(1);
+            assertThat(proof.get("people").asInt()).isEqualTo(1);
+        } finally {
+            clock.advance(java.time.Duration.ofDays(-2));
+        }
+
+        // À la une : seulement l'équipe de la plateforme, pour une durée limitée, noté au journal
+        assertThat(json(perform(get("/api/v1/public/featured-coaches"), null, null, 200)).get("items").findValuesAsString("slug")).doesNotContain(slug);
+        Account root = login(superAdmin.email(), superAdmin.password());
+        String profileId = json(perform(get("/api/v1/admin/coaches?q=" + slug), root.accessToken(), null, 200))
+                .get("items").get(0).get("id").asString();
+        Instant week = clock.instant().plus(7, ChronoUnit.DAYS);
+        perform(put("/api/v1/admin/coaches/" + profileId + "/featured"), coach.accessToken(), "{\"until\":\"" + week + "\"}", 403);
+        perform(put("/api/v1/admin/coaches/" + profileId + "/featured"), root.accessToken(),
+                "{\"until\":\"" + clock.instant().minus(1, ChronoUnit.DAYS) + "\"}", 422);
+        perform(put("/api/v1/admin/coaches/" + profileId + "/featured"), root.accessToken(),
+                "{\"until\":\"" + clock.instant().plus(120, ChronoUnit.DAYS) + "\"}", 422);
+        perform(put("/api/v1/admin/coaches/" + profileId + "/featured"), root.accessToken(),
+                "{\"until\":\"" + week + "\",\"reason\":\"Partenaire du mois\"}", 204);
+        JsonNode featured = json(perform(get("/api/v1/public/featured-coaches"), null, null, 200)).get("items");
+        assertThat(featured.get(0).get("coach").get("slug").asString()).isEqualTo(slug);
+        assertThat(featured.get(0).get("proof").has("sessions")).isTrue();
+        assertThat(json(perform(get("/api/v1/admin/coaches?q=" + slug), root.accessToken(), null, 200))
+                .get("items").get(0).get("featuredUntil").asString()).isEqualTo(week.toString());
+        assertThat(json(perform(get("/api/v1/admin/audit"), root.accessToken(), null, 200)).get("items").get(0).get("action").asString())
+                .isEqualTo("COACH_FEATURED");
+        perform(put("/api/v1/admin/coaches/" + profileId + "/featured"), root.accessToken(), "{\"until\":null}", 204);
+        assertThat(json(perform(get("/api/v1/public/featured-coaches"), null, null, 200)).get("items").findValuesAsString("slug")).doesNotContain(slug);
+    }
 }

@@ -106,6 +106,62 @@ public class CoachDirectoryService {
                 .toList();
     }
 
+    // ------------------------------------------------------------------ à la une, agenda, preuves (étape 51)
+
+    /** Un coach à la une et ce qu'il a déjà fait. */
+    public record FeaturedItem(CoachItem coach, CoachReads.CoachProof proof) {
+    }
+
+    /** Coachs à la une, choisis par l'équipe de la plateforme ; vide la plupart du temps. */
+    public List<FeaturedItem> featured() {
+        Instant now = clock.instant();
+        List<String> slugs = reads.featuredSlugs(now);
+        if (slugs.isEmpty()) return List.of();
+        Map<String, CoachItem> bySlug = new java.util.HashMap<>();
+        for (CoachItem c : coaches(new Filters(null, null, null, null, null, false, null))) bySlug.put(c.directory().coach().slug(), c);
+        return slugs.stream().map(bySlug::get).filter(java.util.Objects::nonNull)
+                .map(c -> new FeaturedItem(c, reads.proof(c.directory().coach().organizationId(), now))).toList();
+    }
+
+    /** Une date de l'agenda : la date, et l'offre (avec son coach) qu'elle porte. */
+    public record AgendaItem(CoachReads.AgendaSlot slot, OfferItem offer) {
+    }
+
+    /**
+     * Agenda de l'annuaire, façon billetterie : les dates à venir des ateliers et des programmes,
+     * dans l'ordre. Mêmes filtres que les offres (kind : WORKSHOP ou PROGRAM).
+     */
+    public List<AgendaItem> agenda(Filters f) {
+        Map<String, OfferItem> bySlug = new java.util.HashMap<>();
+        for (OfferItem o : offers(f)) bySlug.put(o.offer().slug(), o);
+        return reads.agendaSlots(clock.instant()).stream()
+                .filter(s -> bySlug.containsKey(s.offerSlug()))
+                .map(s -> new AgendaItem(s, bySlug.get(s.offerSlug())))
+                .toList();
+    }
+
+    /** Ce qu'un coach publié a déjà fait sur JAPPO (sa page). */
+    public CoachReads.CoachProof proof(UUID organizationId) {
+        return reads.proof(organizationId, clock.instant());
+    }
+
+    /** Durée maximale d'une mise à la une. */
+    static final java.time.Duration MAX_FEATURE = java.time.Duration.ofDays(92);
+
+    /** Console : met un profil à la une jusqu'à `until` (null : retire) ; rend son adresse pour le journal. */
+    public String setProfileFeatured(UUID profileId, Instant until) {
+        Instant now = clock.instant();
+        if (until != null && (!until.isAfter(now) || until.isAfter(now.plus(MAX_FEATURE)))) {
+            throw ApiException.invalid("until", "FEATURED_UNTIL", "error.platform.featuredUntil");
+        }
+        UUID organizationId = reads.profileOrganization(profileId).orElseThrow(ApiException::notFound);
+        return TenantContext.callAs(organizationId, () -> transaction.execute(status -> {
+            CoachProfile profile = profiles.findById(profileId).orElseThrow(ApiException::notFound);
+            profile.setFeatured(until, now);
+            return profile.getSlug();
+        }));
+    }
+
     // ------------------------------------------------------------------ console de la plateforme
 
     /** Masque ou rétablit un profil ; rend son adresse pour le journal. */

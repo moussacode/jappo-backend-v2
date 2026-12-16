@@ -237,11 +237,60 @@ public class CoachReads {
         return byOrg;
     }
 
+    // ------------------------------------------------------------------ preuves, à la une, agenda (étape 51)
+
+    /**
+     * Ce qu'un coach a déjà fait sur JAPPO : dates passées avec au moins une réservation confirmée,
+     * personnes différentes accueillies (par email), et depuis quand sa page est publiée.
+     */
+    public record CoachProof(int sessions, int people, Instant since) {
+    }
+
+    public CoachProof proof(UUID organizationId, Instant now) {
+        return jdbc.queryForObject("""
+                SELECT
+                  (SELECT COUNT(DISTINCT s.id) FROM offer_slot s JOIN offer_booking b ON b.slot_id = s.id AND b.status = 'CONFIRMED'
+                     WHERE s.organization_id = p.organization_id AND s.cancelled_at IS NULL AND s.ends_at < ?) AS sessions,
+                  (SELECT COUNT(DISTINCT b.email) FROM offer_booking b JOIN offer_slot s ON s.id = b.slot_id
+                     WHERE b.organization_id = p.organization_id AND b.status = 'CONFIRMED' AND s.cancelled_at IS NULL
+                       AND s.ends_at < ?) AS people,
+                  p.published_at
+                FROM coach_profile p WHERE p.organization_id = UUID_TO_BIN(?)
+                """, (rs, i) -> {
+            Timestamp since = rs.getTimestamp("published_at");
+            return new CoachProof(rs.getInt("sessions"), rs.getInt("people"), since == null ? null : since.toInstant());
+        }, Timestamp.from(now), Timestamp.from(now), organizationId.toString());
+    }
+
+    /** Adresses des coachs à la une en ce moment, le plus récemment choisi d'abord. */
+    public List<String> featuredSlugs(Instant now) {
+        return jdbc.query("SELECT p.slug " + COACH_FROM + """
+                  AND p.featured_until > ? AND p.featured_from <= ?
+                ORDER BY p.featured_from DESC LIMIT 10
+                """, (rs, i) -> rs.getString("slug"), Timestamp.from(now), Timestamp.from(now));
+    }
+
+    /** Une date à venir d'un atelier ou d'un programme publié, pour l'agenda de l'annuaire. */
+    public record AgendaSlot(UUID id, String offerSlug, Instant startsAt, Instant endsAt, int capacity, int seatsTaken) {
+    }
+
+    public List<AgendaSlot> agendaSlots(Instant now) {
+        return jdbc.query("""
+                SELECT BIN_TO_UUID(s.id) AS id, f.slug, s.starts_at, s.ends_at, s.capacity, s.seats_taken
+                FROM offer_slot s JOIN coach_offer f ON f.id = s.offer_id
+                WHERE f.status = 'PUBLISHED' AND f.hidden_at IS NULL AND f.kind IN ('WORKSHOP', 'PROGRAM')
+                  AND s.cancelled_at IS NULL AND s.starts_at > ?
+                ORDER BY s.starts_at LIMIT 500
+                """, (rs, i) -> new AgendaSlot(UUID.fromString(rs.getString("id")), rs.getString("slug"),
+                rs.getTimestamp("starts_at").toInstant(), rs.getTimestamp("ends_at").toInstant(),
+                rs.getInt("capacity"), rs.getInt("seats_taken")), Timestamp.from(now));
+    }
+
     // ------------------------------------------------------------------ console de la plateforme
 
     /** Profils et offres vus par l'équipe de la plateforme, masqués compris. */
     public record ConsoleProfile(UUID id, UUID organizationId, String slug, String name, String headline, String email,
-                                 Instant publishedAt, Instant hiddenAt, int offers) {
+                                 Instant publishedAt, Instant hiddenAt, int offers, Instant featuredUntil) {
     }
 
     public record ConsoleOffer(UUID id, UUID organizationId, String slug, String title, String kind, String status,
@@ -252,7 +301,7 @@ public class CoachReads {
         String like = like(q);
         return jdbc.query("""
                 SELECT BIN_TO_UUID(p.id) AS id, BIN_TO_UUID(p.organization_id) AS org_id, p.slug, p.headline,
-                  p.published_at, p.hidden_at, u.email, CONCAT(u.first_name, ' ', u.last_name) AS name,
+                  p.published_at, p.hidden_at, p.featured_until, u.email, CONCAT(u.first_name, ' ', u.last_name) AS name,
                   (SELECT COUNT(*) FROM coach_offer f WHERE f.organization_id = p.organization_id AND f.status = 'PUBLISHED') AS offers
                 FROM coach_profile p
                   LEFT JOIN member m ON m.id = (SELECT m2.id FROM member m2 WHERE m2.organization_id = p.organization_id
@@ -263,9 +312,11 @@ public class CoachReads {
                 ORDER BY p.hidden_at IS NULL, p.published_at DESC LIMIT 300
                 """, (rs, i) -> {
             Timestamp hidden = rs.getTimestamp("hidden_at");
+            Timestamp featured = rs.getTimestamp("featured_until");
             return new ConsoleProfile(UUID.fromString(rs.getString("id")), UUID.fromString(rs.getString("org_id")),
                     rs.getString("slug"), rs.getString("name"), rs.getString("headline"), rs.getString("email"),
-                    rs.getTimestamp("published_at").toInstant(), hidden == null ? null : hidden.toInstant(), rs.getInt("offers"));
+                    rs.getTimestamp("published_at").toInstant(), hidden == null ? null : hidden.toInstant(), rs.getInt("offers"),
+                    featured == null ? null : featured.toInstant());
         }, like, like, like, like, like);
     }
 

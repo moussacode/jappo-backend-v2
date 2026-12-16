@@ -25,6 +25,10 @@ public final class PlatformDtos {
     public record OptionalReasonRequest(@Size(max = 500) String reason) {
     }
 
+    /** Coach à la une jusqu'à `until` ; null le retire. */
+    public record FeaturedRequest(java.time.Instant until, @Size(max = 500) String reason) {
+    }
+
     public record RoleRequest(@NotNull PlatformRole role, @Size(max = 400) String reason) {
     }
 

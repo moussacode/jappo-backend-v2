@@ -68,6 +68,13 @@ public class CoachProfile extends TenantEntity {
     @Column(name = "hidden_at")
     private Instant hiddenAt;
 
+    /** « Coach à la une » de l'annuaire, choisi par l'équipe de la plateforme (étape 51). */
+    @Column(name = "featured_from")
+    private Instant featuredFrom;
+
+    @Column(name = "featured_until")
+    private Instant featuredUntil;
+
     /** Image de couverture de la page et de la carte du coach ; sans elle, une illustration selon sa spécialité. */
     @Column(name = "cover_file_id")
     private UUID coverFileId;
@@ -128,6 +135,12 @@ public class CoachProfile extends TenantEntity {
         hiddenAt = hidden ? (hiddenAt == null ? now : hiddenAt) : null;
     }
     public boolean isPublished() { return publishedAt != null; }
+
+    /** À la une jusqu'à `until` ; null retire la mise en avant. */
+    public void setFeatured(Instant until, Instant now) {
+        featuredFrom = until == null ? null : now;
+        featuredUntil = until;
+    }
 
     public static List<String> split(String codes) {
         return codes == null || codes.isBlank() ? List.of() : Arrays.asList(codes.split(","));

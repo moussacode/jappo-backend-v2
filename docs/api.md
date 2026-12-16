@@ -727,6 +727,7 @@ Le numéro WhatsApp du coach n'est plus exposé : on lui écrit dans JAPPO (§ 8
 | GET | `/admin/coaches?q=` | console (support, super-admin) | tous les profils de coach, masqués compris |
 | GET | `/admin/coach-offers?q=` | idem | toutes les offres |
 | PUT | `/admin/coaches/{id}/hidden` | idem | `{hidden, reason?}` : retire (ou rétablit) la page publique d'un coach ; tracé dans le journal de la plateforme |
+| PUT | `/admin/coaches/{id}/featured` | idem | `{until, reason?}` : met le coach « à la une » de l'annuaire jusqu'à `until` (au plus 92 jours, 422 `FEATURED_UNTIL` sinon) ; `until` vide le retire ; tracé (`COACH_FEATURED`, `COACH_UNFEATURED`) |
 | PUT | `/admin/coach-offers/{id}/hidden` | idem | même chose pour une offre |
 
 ### 8.21 Échanges avec un coach (étape 45b)
@@ -783,6 +784,8 @@ dans la note. Le coach reçoit un email à chaque avis.
 | GET | `/public/coaches/{slug}/reviews` | public | `{average, count, items[{id, author "Prénom I.", rating, comment, at, offerTitle}]}`, 30 avis au plus, les plus récents d'abord |
 | GET | `/public/coaches`, `/public/offers` | public | désormais par pages : `page` (0…), `size` (12 par défaut, 100 au plus ; 422 au-delà) ; réponse `{items, page{number, size, totalElements, totalPages}}`. Chaque carte porte `rating` (moyenne ou null) et `reviewCount`. Ordre des coachs : avec offres, puis avec une date à venir, puis note × min(nombre d'avis, 10), puis les plus récents |
 | GET | `/public/coach-countries` | public | codes ISO des pays des coachs publiés (filtre « Pays ») |
+| GET | `/public/featured-coaches` | public | coachs à la une choisis par l'équipe JAPPO (au plus 10), chacun avec `proof` |
+| GET | `/public/agenda` | public | dates à venir des ateliers et programmes publiés, dans l'ordre, avec `seatsLeft` et l'offre ; mêmes filtres que `/public/offers` |
 | GET | `/admin/coach-reviews?q=` | équipe de la plateforme | les 300 avis les plus récents, masqués d'abord |
 | PUT | `/admin/coach-reviews/{id}/hidden` | idem | `{hidden, reason}` → 204 ; au journal (`REVIEW_HIDDEN`, `REVIEW_SHOWN`) |
 
