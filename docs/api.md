@@ -233,7 +233,7 @@ Sauf indication, les chemins commencent par `/api/v1/orgs/{orgId}`. Dans la colo
 | GET | `/invitations/{token}` | P | Informations de l'invitation (structure, rôle, cohorte) |
 | POST | `/invitations/{token}/accept` | P ou U | Crée le compte si besoin, crée le membre, et pour un entrepreneur le projet et sa participation |
 | GET | `/me` | U | Profil et liste des structures (rôle dans chacune) |
-| PATCH | `/me` | U | Nom, prénom, langue (`locale` : `fr` ou `en`) ; null : inchangé |
+| PATCH | `/me` | U | Nom, prénom, langue (`locale` : `fr`, `en`, `wo` ou `zdj`) ; null : inchangé |
 | POST | `/me/password` | U | Changer de mot de passe (ancien requis) ; révoque les autres sessions |
 | GET, PUT | `/me/notification-preferences` | U | Préférences par type d'événement |
 | GET | `/document-templates` | U | Modèles de documents (BMC, business plan, pitch deck) et leur définition |
@@ -245,7 +245,7 @@ Sauf indication, les chemins commencent par `/api/v1/orgs/{orgId}`. Dans la colo
 | Méthode | Chemin | Droits | Rôle |
 |---|---|---|---|
 | GET | `` (la structure) | M | Profil (dont `type`, `foundedYear`, `address`, `linkedinUrl`, `hasLogo`), fuseau, seuils d'alerte |
-| PATCH | `` | A | Profil, fuseau, `stalledThresholdDays`, `reviewDelayDays` ; null : inchangé, chaîne vide : effacé, `foundedYear` 0 : effacé. `type` : `INCUBATOR`, `ACCELERATOR`, `TIERS_LIEU`, `NGO`, `UNIVERSITY`, `PUBLIC`, `OTHER`. `defaultLocale` (`fr`, `en`) : langue des invitations |
+| PATCH | `` | A | Profil, fuseau, `stalledThresholdDays`, `reviewDelayDays` ; null : inchangé, chaîne vide : effacé, `foundedYear` 0 : effacé. `type` : `INCUBATOR`, `ACCELERATOR`, `TIERS_LIEU`, `NGO`, `UNIVERSITY`, `PUBLIC`, `OTHER`. `defaultLocale` (`fr`, `en`, `wo`, `zdj`) : langue des invitations |
 | PUT | `/logo` | A | Remplacer le logo (image PNG, JPEG ou WebP déjà téléversée, 2 Mo au plus) |
 | DELETE | `/logo` | A | Retirer le logo |
 | GET | `/logo` | M | L'image du logo (`organizationHasLogo` dans `/me` dit s'il existe) |

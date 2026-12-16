@@ -25,7 +25,7 @@ public class CoachProfile extends TenantEntity {
     }
 
     /** Langues d'accompagnement proposées (codes ISO 639). */
-    public static final List<String> LANGUAGES = List.of("fr", "en", "wo", "ff", "ar", "pt", "es", "mg", "sw");
+    public static final List<String> LANGUAGES = List.of("fr", "en", "wo", "zdj", "ff", "ar", "pt", "es", "mg", "sw");
 
     public static final int MAX_SPECIALITIES = 5;
 

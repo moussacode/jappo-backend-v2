@@ -87,7 +87,9 @@ public final class Messages {
     /** Date mise en forme selon la langue : le motif vient de la clé {@code date.<style>}. */
     public static String date(String language, TemporalAccessor value, String style) {
         String pattern = raw(language, "date." + style);
-        return DateTimeFormatter.ofPattern(pattern, Locale.of(language)).format(value);
+        // Java ne connaît pas le shingazidja : ses dates prennent les noms de mois français, comme aux Comores.
+        Locale locale = Locale.of(language.equals("zdj") ? "fr" : language);
+        return DateTimeFormatter.ofPattern(pattern, locale).format(value);
     }
 
     public static String date(String language, Instant instant, ZoneId zone, String style) {

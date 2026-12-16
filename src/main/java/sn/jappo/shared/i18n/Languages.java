@@ -15,7 +15,8 @@ import java.util.Locale;
 public final class Languages {
 
     public static final String DEFAULT = "fr";
-    public static final List<String> SUPPORTED = List.of("fr", "en");
+    /** Étape 49 : wolof et shingazidja (comorien de Grande Comore, ISO 639-3 « zdj »). */
+    public static final List<String> SUPPORTED = List.of("fr", "en", "wo", "zdj");
     public static final List<Locale> LOCALES = SUPPORTED.stream().map(Locale::of).toList();
 
     private Languages() {
@@ -47,7 +48,10 @@ public final class Languages {
 
     /** Nom de la langue, en français (« anglais ») : pour dire à l'assistant, dont les consignes sont en français, dans quelle langue répondre. */
     public static String name(String code) {
-        return Locale.of(orDefault(code)).getDisplayLanguage(Locale.FRENCH);
+        String language = orDefault(code);
+        // Java ne nomme pas le shingazidja : on le précise pour l'assistant.
+        if (language.equals("zdj")) return "shingazidja (comorien de Grande Comore)";
+        return Locale.of(language).getDisplayLanguage(Locale.FRENCH);
     }
 
     /**

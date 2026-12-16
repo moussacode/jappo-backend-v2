@@ -40,7 +40,16 @@ class LanguagesFlowTest extends IntegrationTest {
 
         JsonNode org = json(perform(patchRequest(org(admin, "")), admin.accessToken(), "{\"defaultLocale\":\"en\"}", 200));
         assertThat(org.get("defaultLocale").asString()).isEqualTo("en");
-        perform(patchRequest(org(admin, "")), admin.accessToken(), "{\"defaultLocale\":\"wo\"}", 422);
+        perform(patchRequest(org(admin, "")), admin.accessToken(), "{\"defaultLocale\":\"de\"}", 422);
+
+        // Étape 49 : wolof et shingazidja sont des langues de JAPPO, et les erreurs suivent la langue
+        assertThat(json(perform(patchRequest(org(admin, "")), admin.accessToken(), "{\"defaultLocale\":\"wo\"}", 200))
+                .get("defaultLocale").asString()).isEqualTo("wo");
+        assertThat(json(perform(patchRequest("/api/v1/me"), admin.accessToken(), "{\"locale\":\"zdj\"}", 200))
+                .get("locale").asString()).isEqualTo("zdj");
+        String refused = perform(patchRequest("/api/v1/me").header(HttpHeaders.ACCEPT_LANGUAGE, "wo"), admin.accessToken(),
+                "{\"locale\":\"de\"}", 422).getResponse().getContentAsString(java.nio.charset.StandardCharsets.UTF_8);
+        assertThat(refused).contains("Làkk bii nanguwuñu ko.");
 
         // Une invitation acceptée depuis un navigateur en anglais crée un compte en anglais
         String email = uniqueEmail("coach");
