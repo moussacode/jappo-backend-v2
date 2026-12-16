@@ -1,5 +1,6 @@
 package sn.jappo.coach.api;
 
+import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 import sn.jappo.coach.app.ClientSpaceService;
 import sn.jappo.coach.domain.ClientProfile;
@@ -40,7 +41,8 @@ public final class ClientSpaceDtos {
     public record BookingResponse(UUID id, String status, String cancelledBy, String offerSlug, String offerTitle,
                                   String offerKind, boolean online, String location, Instant startsAt, Instant endsAt,
                                   String coachSlug, String coachFirstName, String coachLastName, String activityName,
-                                  boolean coachHasPhoto, Instant bookedAt, Instant cancellableUntil, boolean cancellable) {
+                                  boolean coachHasPhoto, Instant bookedAt, Instant cancellableUntil, boolean cancellable,
+                                  Integer myRating, boolean reviewable) {
         static BookingResponse of(ClientSpaceService.MyBooking m) {
             ClientBooking b = m.booking();
             // Un créneau annulé par le coach : la réservation l'est aussi, même si l'état n'a pas suivi.
@@ -48,7 +50,23 @@ public final class ClientSpaceDtos {
             String by = b.slotCancelled() && b.cancelledBy() == null ? "COACH" : b.cancelledBy();
             return new BookingResponse(b.id(), status, by, b.offerSlug(), b.offerTitle(), b.offerKind(), b.online(),
                     b.location(), b.startsAt(), b.endsAt(), b.coachSlug(), b.coachFirstName(), b.coachLastName(),
-                    b.activityName(), b.coachHasPhoto(), b.bookedAt(), m.cancellableUntil(), m.cancellable());
+                    b.activityName(), b.coachHasPhoto(), b.bookedAt(), m.cancellableUntil(), m.cancellable(), m.myRating(),
+                    m.reviewable());
+        }
+    }
+
+    /** Un avis : la note (1 à 5) et, si on veut, quelques mots. */
+    public record ReviewRequest(@NotNull Integer rating, @Size(max = 1000) String comment) {
+    }
+
+    public record ReviewResponse(UUID id, int rating) {
+    }
+
+    /** Un coach proposé : la carte de l'annuaire et la raison (NEED, SECTOR, TOP_RATED ou null) avec ses codes. */
+    public record SuggestionResponse(DirectoryDtos.DirectoryCoachResponse coach, String reason, List<String> codes) {
+        static SuggestionResponse of(ClientSpaceService.Suggestion s) {
+            return new SuggestionResponse(DirectoryDtos.DirectoryCoachResponse.of(s.coach()),
+                    s.reason() == null ? null : s.reason().name(), s.codes());
         }
     }
 }

@@ -17,7 +17,7 @@ class LanguagesFlowTest extends IntegrationTest {
                 {"firstName":"Grace","lastName":"Mensah","email":"%s","password":"%s","organizationName":"Accra Hub"}
                 """.formatted(email, PASSWORD), 202);
         perform(postRequest("/api/v1/auth/email/verify"), null,
-                "{\"token\":\"" + mailer.lastToken(email, "/verifier-email?token=") + "\"}", 204);
+                "{\"token\":\"" + mailer.lastToken(email, "/verifier-email?token=") + "\"}", 200);
         Account grace = login(email, PASSWORD);
         JsonNode me = json(perform(getRequest("/api/v1/me"), grace.accessToken(), null, 200));
         assertThat(me.get("locale").asString()).isEqualTo("en");

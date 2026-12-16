@@ -1,6 +1,7 @@
 package sn.jappo.platform.api;
 
 import sn.jappo.coach.read.CoachReads;
+import sn.jappo.coach.read.ReviewReads;
 
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -49,10 +50,12 @@ public class PlatformController {
     private final PlatformReads reads;
     private final PlatformConsole console;
     private final CoachReads coachReads;
+    private final ReviewReads reviewReads;
     private final Clock clock;
 
-    public PlatformController(PlatformReads reads, PlatformConsole console, CoachReads coachReads, Clock clock) {
+    public PlatformController(PlatformReads reads, PlatformConsole console, CoachReads coachReads, ReviewReads reviewReads, Clock clock) {
         this.reads = reads;
+        this.reviewReads = reviewReads;
         this.coachReads = coachReads;
         this.console = console;
         this.clock = clock;
@@ -118,6 +121,19 @@ public class PlatformController {
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void hideOffer(@PathVariable UUID id, @Valid @RequestBody HiddenRequest body) {
         console.setOfferHidden(CurrentUser.require(), id, body.hidden(), body.reason());
+    }
+
+    @Operation(summary = "Avis sur les coachs", description = "Les 300 plus récents, masqués d'abord ; q cherche dans le commentaire, le coach, l'auteur.")
+    @GetMapping("/coach-reviews")
+    public Items<ReviewReads.ConsoleReview> coachReviews(@RequestParam(required = false) String q) {
+        return new Items<>(reviewReads.console(q));
+    }
+
+    @Operation(summary = "Masquer ou rétablir un avis", description = "Équipe de la plateforme ; motif au journal.")
+    @PutMapping("/coach-reviews/{id}/hidden")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void hideReview(@PathVariable UUID id, @Valid @RequestBody HiddenRequest body) {
+        console.setReviewHidden(CurrentUser.require(), id, body.hidden(), body.reason());
     }
 
     @Operation(summary = "Comptes", description = "Les 50 plus récents ; q cherche dans le nom et l'email.")

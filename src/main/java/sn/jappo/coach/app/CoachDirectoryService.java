@@ -11,12 +11,15 @@ import sn.jappo.coach.read.CoachReads;
 import sn.jappo.coach.read.CoachReads.DirectoryCoach;
 import sn.jappo.coach.read.CoachReads.PublicCoach;
 import sn.jappo.coach.read.CoachReads.PublicOffer;
+import sn.jappo.coach.read.ReviewReads;
+import sn.jappo.coach.read.ReviewReads.Rating;
 import sn.jappo.shared.error.ApiException;
 import sn.jappo.shared.tenant.TenantContext;
 
 import java.text.Normalizer;
 import java.time.Clock;
 import java.time.Instant;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -35,31 +38,50 @@ public class CoachDirectoryService {
                           String kind) {
     }
 
-    public record OfferItem(PublicOffer offer, PublicCoach coach, Instant nextAt) {
+    public record OfferItem(PublicOffer offer, PublicCoach coach, Instant nextAt, Rating rating) {
     }
 
+    /** Un coach de l'annuaire et sa note. */
+    public record CoachItem(DirectoryCoach directory, Rating rating) {
+    }
+
+    /**
+     * L'ordre de l'annuaire : d'abord ceux qu'on peut réserver (une offre, une date à venir), puis les
+     * mieux notés (la note compte d'autant plus qu'elle repose sur des avis), puis les plus récents.
+     */
+    static final Comparator<CoachItem> RANKING = Comparator
+            .comparing((CoachItem c) -> c.directory().offers() > 0).reversed()
+            .thenComparing((CoachItem c) -> c.directory().nextAt() != null, Comparator.reverseOrder())
+            .thenComparing((CoachItem c) -> c.rating().average() * Math.min(c.rating().count(), 10), Comparator.reverseOrder())
+            .thenComparing((CoachItem c) -> c.directory().publishedAt(), Comparator.reverseOrder());
+
     private final CoachReads reads;
+    private final ReviewReads reviews;
     private final CoachProfileRepository profiles;
     private final CoachOfferRepository offers;
     private final TransactionTemplate transaction;
     private final Clock clock;
 
-    public CoachDirectoryService(CoachReads reads, CoachProfileRepository profiles, CoachOfferRepository offers,
-                                 PlatformTransactionManager transactionManager, Clock clock) {
+    public CoachDirectoryService(CoachReads reads, ReviewReads reviews, CoachProfileRepository profiles,
+                                 CoachOfferRepository offers, PlatformTransactionManager transactionManager, Clock clock) {
         this.reads = reads;
+        this.reviews = reviews;
         this.profiles = profiles;
         this.offers = offers;
         this.transaction = new TransactionTemplate(transactionManager);
         this.clock = clock;
     }
 
-    public List<DirectoryCoach> coaches(Filters f) {
+    public List<CoachItem> coaches(Filters f) {
         String q = fold(f.q());
+        Map<UUID, Rating> ratings = reviews.ratings();
         return reads.directory(clock.instant()).stream()
                 .filter(d -> coachMatches(d.coach(), f))
                 .filter(d -> !f.free() || d.hasFree())
                 .filter(d -> q == null || fold(String.join(" ", nz(d.coach().firstName()), nz(d.coach().lastName()),
                         nz(d.coach().activityName()), nz(d.coach().headline()), nz(d.coach().bio()), nz(d.coach().city()))).contains(q))
+                .map(d -> new CoachItem(d, ratings.getOrDefault(d.coach().organizationId(), Rating.NONE)))
+                .sorted(RANKING)
                 .toList();
     }
 
@@ -67,9 +89,11 @@ public class CoachDirectoryService {
         Instant now = clock.instant();
         Map<UUID, PublicCoach> coaches = reads.publishedCoachesByOrganization(now);
         Map<String, Instant> next = reads.allNextSlots(now);
+        Map<UUID, Rating> ratings = reviews.ratings();
         String q = fold(f.q());
         return reads.allPublishedOffers().stream()
-                .map(o -> new OfferItem(o, coaches.get(o.organizationId()), next.get(o.slug())))
+                .map(o -> new OfferItem(o, coaches.get(o.organizationId()), next.get(o.slug()),
+                        ratings.getOrDefault(o.organizationId(), Rating.NONE)))
                 // Le coach doit avoir une page publiée : l'annuaire mène toujours à quelqu'un.
                 .filter(i -> i.coach() != null && coachMatches(i.coach(), new Filters(null, f.speciality(), f.language(), f.country(), null, false, null)))
                 .filter(i -> f.kind() == null || f.kind().equals(i.offer().kind()))

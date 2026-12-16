@@ -1,6 +1,7 @@
 package sn.jappo.platform.app;
 
 import sn.jappo.coach.app.CoachDirectoryService;
+import sn.jappo.coach.app.CoachReviewService;
 
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -30,10 +31,12 @@ public class PlatformConsole {
     private final AuthService auth;
     private final PlatformAuditRepository audit;
     private final CoachDirectoryService coaches;
+    private final CoachReviewService reviewService;
 
     public PlatformConsole(PlatformOrganizations organizations, PlatformAccounts accounts, AuthService auth,
-                           PlatformAuditRepository audit, CoachDirectoryService coaches) {
+                           PlatformAuditRepository audit, CoachDirectoryService coaches, CoachReviewService reviewService) {
         this.coaches = coaches;
+        this.reviewService = reviewService;
         this.organizations = organizations;
         this.accounts = accounts;
         this.auth = auth;
@@ -108,6 +111,12 @@ public class PlatformConsole {
     public void setOfferHidden(AuthUser actor, UUID offerId, boolean hidden, String reason) {
         String title = coaches.setOfferHidden(offerId, hidden);
         record(actor, hidden ? Action.OFFER_HIDDEN : Action.OFFER_SHOWN, TargetType.OFFER, offerId, title, reason);
+    }
+
+    @Transactional
+    public void setReviewHidden(AuthUser actor, UUID reviewId, boolean hidden, String reason) {
+        String label = reviewService.setHidden(reviewId, hidden);
+        record(actor, hidden ? Action.REVIEW_HIDDEN : Action.REVIEW_SHOWN, TargetType.REVIEW, reviewId, label, reason);
     }
 
     private PlatformAccounts.Account notSelf(AuthUser actor, UUID userId) {

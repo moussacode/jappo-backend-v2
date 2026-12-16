@@ -29,8 +29,9 @@ class AuthFlowTest extends IntegrationTest {
                 "{\"email\":\"%s\",\"password\":\"%s\"}".formatted(email, PASSWORD), 403));
         assertThat(refused.get("code").asString()).isEqualTo("EMAIL_NOT_VERIFIED");
 
-        perform(postRequest("/api/v1/auth/email/verify"), null,
-                "{\"token\":\"" + mailer.lastToken(email, "/verifier-email?token=") + "\"}", 204);
+        JsonNode verified = json(perform(postRequest("/api/v1/auth/email/verify"), null,
+                "{\"token\":\"" + mailer.lastToken(email, "/verifier-email?token=") + "\"}", 200));
+        assertThat(verified.get("accessToken").asString()).as("le lien de vérification fait entrer").isNotBlank();
         Account account = login(email, PASSWORD);
         assertThat(account.refreshCookie().isHttpOnly()).isTrue();
         assertThat(account.refreshCookie().getPath()).isEqualTo("/api/v1/auth");

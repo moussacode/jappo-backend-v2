@@ -19,7 +19,8 @@ import sn.jappo.auth.api.dto.AuthDtos.SessionResponse;
 import sn.jappo.auth.api.dto.AuthDtos.TokenRequest;
 import sn.jappo.auth.app.AuthService;
 import sn.jappo.shared.error.ApiException;
-import sn.jappo.shared.security.CurrentUser;
+import sn.jappo.shared.security.CurrentUser;
+
 import sn.jappo.shared.i18n.Messages;
 
 /** Authentification. Droits : public, sauf logout-everywhere (connecté). docs/api.md, § 8.1. */
@@ -85,11 +86,11 @@ public class AuthController {
         return ResponseEntity.noContent().build();
     }
 
-    @Operation(summary = "Confirmer son adresse email", description = "Public, avec le jeton reçu.")
+    @Operation(summary = "Confirmer son adresse email", description = "Public, avec le jeton reçu. Ouvre une session "
+            + "(comme une connexion) : le lien prouve que la boîte est à la personne.")
     @PostMapping("/email/verify")
-    public ResponseEntity<Void> verify(@Valid @RequestBody TokenRequest body) {
-        auth.verifyEmail(body.token());
-        return ResponseEntity.noContent().build();
+    public ResponseEntity<SessionResponse> verify(@Valid @RequestBody TokenRequest body, HttpServletRequest request) {
+        return session(auth.verifyEmail(body.token(), client(request)));
     }
 
     @Operation(summary = "Renvoyer le lien de confirmation", description = "Public. Réponse identique que l'email existe ou non.")

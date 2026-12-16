@@ -83,6 +83,10 @@ public final class CoachRepositories {
         List<ClientProfile> findByUserIdIn(Collection<UUID> userIds);
     }
 
+    public interface CoachReviewRepository extends JpaRepository<CoachReview, UUID> {
+        boolean existsByBookingId(UUID bookingId);
+    }
+
     public interface ClientFavoriteRepository extends JpaRepository<ClientFavorite, UUID> {
         Optional<ClientFavorite> findByUserIdAndCoachProfileId(UUID userId, UUID coachProfileId);
     }

@@ -13,9 +13,14 @@ import org.springframework.web.bind.annotation.RestController;
 import sn.jappo.coach.api.CoachDtos.PublicCoachResponse;
 import sn.jappo.coach.app.CoachOfferService;
 import sn.jappo.coach.app.CoachProfileService;
+import sn.jappo.coach.app.CoachReviewService;
+import sn.jappo.coach.read.ReviewReads.PublicReview;
 import sn.jappo.file.app.FileService;
 
 import java.time.Duration;
+import java.time.Instant;
+import java.util.List;
+import java.util.UUID;
 
 /** Page publique d'un coach, sans compte (étape 42). docs/api.md, § 8.17. */
 @Tag(name = "Coachs indépendants")
@@ -25,10 +30,31 @@ public class PublicCoachController {
 
     private final CoachProfileService profiles;
     private final CoachOfferService offers;
+    private final CoachReviewService reviews;
 
-    public PublicCoachController(CoachProfileService profiles, CoachOfferService offers) {
+    public PublicCoachController(CoachProfileService profiles, CoachOfferService offers, CoachReviewService reviews) {
         this.profiles = profiles;
         this.offers = offers;
+        this.reviews = reviews;
+    }
+
+    /** Un avis public : prénom et initiale, jamais l'adresse. */
+    public record ReviewItem(UUID id, String author, int rating, String comment, Instant at, String offerTitle) {
+        static ReviewItem of(PublicReview r) {
+            return new ReviewItem(r.id(), (r.firstName() + " " + r.lastInitial()).strip(), r.rating(), r.comment(), r.at(), r.offerTitle());
+        }
+    }
+
+    /** La note d'un coach (null sans avis) et ses derniers avis. */
+    public record ReviewsResponse(Double average, int count, List<ReviewItem> items) {
+    }
+
+    @Operation(summary = "Avis sur un coach", description = "Public. La note moyenne et les 30 derniers avis visibles.")
+    @GetMapping("/reviews")
+    public ReviewsResponse reviews(@PathVariable String slug) {
+        CoachReviewService.CoachReviews r = reviews.forCoach(slug);
+        return new ReviewsResponse(r.rating().count() == 0 ? null : r.rating().average(), r.rating().count(),
+                r.reviews().stream().map(ReviewItem::of).toList());
     }
 
     @Operation(summary = "Profil public d'un coach", description = "Public. 404 si non publié ou masqué.")

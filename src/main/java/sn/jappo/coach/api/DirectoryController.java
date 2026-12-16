@@ -10,6 +10,9 @@ import sn.jappo.coach.api.DirectoryDtos.DirectoryOfferResponse;
 import sn.jappo.coach.app.CoachDirectoryService;
 import sn.jappo.coach.app.CoachDirectoryService.Filters;
 import sn.jappo.shared.web.Items;
+import sn.jappo.shared.web.PageResponse;
+
+import java.util.Objects;
 
 /** Annuaire « Trouver un coach », sans compte (étape 45). docs/api.md, § 8.20. */
 @Tag(name = "Coachs indépendants")
@@ -22,31 +25,46 @@ public class DirectoryController {
         this.directory = directory;
     }
 
-    @Operation(summary = "Coachs publiés", description = "Public. Filtres : q, speciality, language, country, "
-            + "format (ONLINE, ONSITE), free (au moins une offre gratuite).")
+    /** Une page de l'annuaire : de quoi remplir la grille, le reste vient avec « Voir plus ». */
+    static final int PAGE_SIZE = 12;
+
+    @Operation(summary = "Coachs publiés", description = "Public, par pages (page, size ; 12 par défaut). Filtres : q, "
+            + "speciality, language, country, format (ONLINE, ONSITE), free (au moins une offre gratuite). "
+            + "Ceux qu'on peut réserver et les mieux notés d'abord.")
     @GetMapping("/api/v1/public/coaches")
-    public Items<DirectoryCoachResponse> coaches(@RequestParam(required = false) String q,
+    public PageResponse<DirectoryCoachResponse> coaches(@RequestParam(required = false) String q,
                                                  @RequestParam(required = false) String speciality,
                                                  @RequestParam(required = false) String language,
                                                  @RequestParam(required = false) String country,
                                                  @RequestParam(required = false) String format,
-                                                 @RequestParam(defaultValue = "false") boolean free) {
-        return new Items<>(directory.coaches(new Filters(q, blank(speciality), blank(language), blank(country), blank(format), free, null))
-                .stream().map(DirectoryCoachResponse::of).toList());
+                                                 @RequestParam(defaultValue = "false") boolean free,
+                                                 @RequestParam(required = false) Integer page,
+                                                 @RequestParam(required = false) Integer size) {
+        return PageResponse.slice(directory.coaches(new Filters(q, blank(speciality), blank(language), blank(country), blank(format), free, null)),
+                page, size, PAGE_SIZE, DirectoryCoachResponse::of);
     }
 
-    @Operation(summary = "Offres publiées de tous les coachs", description = "Public. Mêmes filtres, plus kind ; "
-            + "les offres avec une date à venir d'abord.")
+    @Operation(summary = "Offres publiées de tous les coachs", description = "Public, par pages. Mêmes filtres, plus "
+            + "kind ; les offres avec une date à venir d'abord.")
     @GetMapping("/api/v1/public/offers")
-    public Items<DirectoryOfferResponse> offers(@RequestParam(required = false) String q,
+    public PageResponse<DirectoryOfferResponse> offers(@RequestParam(required = false) String q,
                                                 @RequestParam(required = false) String speciality,
                                                 @RequestParam(required = false) String language,
                                                 @RequestParam(required = false) String country,
                                                 @RequestParam(required = false) String format,
                                                 @RequestParam(required = false) String kind,
-                                                @RequestParam(defaultValue = "false") boolean free) {
-        return new Items<>(directory.offers(new Filters(q, blank(speciality), blank(language), blank(country), blank(format), free, blank(kind)))
-                .stream().map(DirectoryOfferResponse::of).toList());
+                                                @RequestParam(defaultValue = "false") boolean free,
+                                                @RequestParam(required = false) Integer page,
+                                                @RequestParam(required = false) Integer size) {
+        return PageResponse.slice(directory.offers(new Filters(q, blank(speciality), blank(language), blank(country), blank(format), free, blank(kind))),
+                page, size, PAGE_SIZE, DirectoryOfferResponse::of);
+    }
+
+    @Operation(summary = "Pays des coachs publiés", description = "Codes ISO, pour le filtre « Pays » de l'annuaire.")
+    @GetMapping("/api/v1/public/coach-countries")
+    public Items<String> countries() {
+        return new Items<>(directory.coaches(new Filters(null, null, null, null, null, false, null)).stream()
+                .map(c -> c.directory().coach().countryCode()).filter(Objects::nonNull).distinct().sorted().toList());
     }
 
     private static String blank(String value) {

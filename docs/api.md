@@ -755,7 +755,7 @@ Une personne connectée sans structure arrive sur `/moi` : ses séances, ses éc
 suggérés. Sa fiche projet (secteur, stade, besoins) est montrée au coach dans ses demandes : le
 champ `project` de `GET /orgs/{orgId}/inquiries` et du fil, `null` tant que la personne n'a pas
 répondu. Les réservations sont retrouvées par l'adresse email du compte, y compris celles faites
-avant d'avoir un compte (la connexion exige une adresse vérifiée).
+avant d'avoir un compte (la connexion exige une adresse vérifiée). Avis et suggestions : § 8.23.
 
 | Méthode | Route | Qui | Effet |
 |---|---|---|---|
@@ -766,6 +766,30 @@ avant d'avoir un compte (la connexion exige une adresse vérifiée).
 | GET | `/me/favorite-coaches` | idem | les slugs des coachs gardés en favori |
 | PUT | `/me/favorite-coaches/{slug}` | idem | 204, sans effet si déjà en favori ; 404 si la page du coach n'est pas publiée |
 | DELETE | `/me/favorite-coaches/{slug}` | idem | 204 |
+
+### 8.23 Avis, annuaire par pages, coachs proposés (étape 47)
+
+Comme Malt ou Airbnb : une personne qui a réservé une séance **passée et non annulée** donne une note
+de 1 à 5 et un mot facultatif, une fois par réservation. L'avis est public, signé du prénom et de
+l'initiale du nom (jamais l'adresse). L'équipe de la plateforme peut le masquer : il ne compte plus
+dans la note. Le coach reçoit un email à chaque avis.
+
+| Méthode | Route | Qui | Effet |
+|---|---|---|---|
+| POST | `/me/bookings/{id}/review` | toute personne connectée | `{rating 1..5, comment ≤ 1000}` → 201 `{id, rating}`. 422 `rating` RANGE ou `comment` TOO_LONG ; 404 si la réservation n'est pas à son adresse ; 409 `NOT_REVIEWABLE` (annulée), `TOO_EARLY` (pas finie), `ALREADY_REVIEWED`. 20 avis par jour au plus |
+| GET | `/me/bookings` | idem | chaque réservation porte en plus `myRating` (sa note ou null) et `reviewable` |
+| GET | `/me/suggested-coaches` | idem | 6 coachs `{coach, reason, codes[]}` : `reason` = NEED (`codes` = besoins de la fiche couverts), SECTOR (`codes` = [secteur]), TOP_RATED, ou null |
+| GET | `/me/favorite-coaches/cards` | idem | les cartes (même forme que l'annuaire) des coachs favoris encore publiés, dans l'ordre des favoris |
+| GET | `/public/coaches/{slug}/reviews` | public | `{average, count, items[{id, author "Prénom I.", rating, comment, at, offerTitle}]}`, 30 avis au plus, les plus récents d'abord |
+| GET | `/public/coaches`, `/public/offers` | public | désormais par pages : `page` (0…), `size` (12 par défaut, 100 au plus ; 422 au-delà) ; réponse `{items, page{number, size, totalElements, totalPages}}`. Chaque carte porte `rating` (moyenne ou null) et `reviewCount`. Ordre des coachs : avec offres, puis avec une date à venir, puis note × min(nombre d'avis, 10), puis les plus récents |
+| GET | `/public/coach-countries` | public | codes ISO des pays des coachs publiés (filtre « Pays ») |
+| GET | `/admin/coach-reviews?q=` | équipe de la plateforme | les 300 avis les plus récents, masqués d'abord |
+| PUT | `/admin/coach-reviews/{id}/hidden` | idem | `{hidden, reason}` → 204 ; au journal (`REVIEW_HIDDEN`, `REVIEW_SHOWN`) |
+
+Confirmation de l'adresse : `POST /auth/email/verify` **ouvre désormais une session** (200, même
+réponse que `/auth/login`, cookie de renouvellement compris) : le lien reçu prouve que la boîte est
+à la personne, elle n'a plus à se connecter ensuite. La connexion par mot de passe exige toujours une
+adresse vérifiée : les réservations et les avis sont retrouvés par l'adresse du compte.
 
 ## 9. Correspondance écrans ↔ routes
 

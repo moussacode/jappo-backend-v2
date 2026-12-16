@@ -20,6 +20,19 @@ public record PageResponse<T>(List<T> items, PageInfo page) {
     public static final int DEFAULT_SIZE = 50;
     public static final int MAX_SIZE = 100;
 
+    /** Découpe une liste déjà triée et filtrée en mémoire (annuaire public, quelques centaines d'éléments). */
+    public static <E, T> PageResponse<T> slice(List<E> all, Integer page, Integer size, int defaultSize, Function<E, T> mapper) {
+        int number = page == null ? 0 : page;
+        int pageSize = size == null ? defaultSize : size;
+        if (number < 0 || pageSize < 1 || pageSize > MAX_SIZE) {
+            throw ApiException.invalid("size", "PAGE_RANGE", "error.page.range", "max", MAX_SIZE);
+        }
+        int from = (int) Math.min((long) number * pageSize, all.size());
+        int to = Math.min(from + pageSize, all.size());
+        int pages = (all.size() + pageSize - 1) / pageSize;
+        return new PageResponse<>(all.subList(from, to).stream().map(mapper).toList(), new PageInfo(number, pageSize, all.size(), pages));
+    }
+
     public static <E, T> PageResponse<T> of(Page<E> page, Function<E, T> mapper) {
         return new PageResponse<>(page.getContent().stream().map(mapper).toList(),
                 new PageInfo(page.getNumber(), page.getSize(), page.getTotalElements(), page.getTotalPages()));

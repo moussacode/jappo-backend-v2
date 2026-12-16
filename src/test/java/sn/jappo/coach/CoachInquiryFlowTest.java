@@ -20,7 +20,7 @@ class CoachInquiryFlowTest extends IntegrationTest {
                 {"firstName":"%s","lastName":"Sow","email":"%s","password":"%s","kind":"%s"}
                 """.formatted(first, email, PASSWORD, kind), 202);
         perform(post("/api/v1/auth/email/verify"), null,
-                "{\"token\":\"" + mailer.lastToken(email, "/verifier-email?token=") + "\"}", 204);
+                "{\"token\":\"" + mailer.lastToken(email, "/verifier-email?token=") + "\"}", 200);
         Account account = login(email, PASSWORD);
         JsonNode memberships = json(perform(get("/api/v1/me"), account.accessToken(), null, 200)).get("memberships");
         UUID orgId = memberships.isEmpty() ? null : UUID.fromString(memberships.get(0).get("organizationId").asString());

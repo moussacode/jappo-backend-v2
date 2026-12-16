@@ -9,14 +9,21 @@ import sn.jappo.coach.domain.CoachProfile;
 import sn.jappo.coach.domain.CoachRepositories.ClientFavoriteRepository;
 import sn.jappo.coach.domain.CoachRepositories.ClientProfileRepository;
 import sn.jappo.coach.read.CoachReads;
+import sn.jappo.coach.app.CoachDirectoryService.CoachItem;
+import sn.jappo.coach.app.CoachDirectoryService.Filters;
 import sn.jappo.coach.read.CoachReads.ClientBooking;
+import sn.jappo.coach.read.ReviewReads;
 import sn.jappo.shared.error.ApiException;
 
 import java.time.Clock;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Locale;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -28,9 +35,25 @@ import java.util.UUID;
 @Service
 public class ClientSpaceService {
 
-    /** Une réservation et ce que la personne peut en faire. */
-    public record MyBooking(ClientBooking booking, Instant cancellableUntil, boolean cancellable) {
+    /** Une réservation et ce que la personne peut en faire : l'annuler avant, la noter après. */
+    public record MyBooking(ClientBooking booking, Instant cancellableUntil, boolean cancellable, Integer myRating,
+                            boolean reviewable) {
     }
+
+    /** Pourquoi un coach est proposé : ses spécialités répondent aux besoins, au secteur, ou il est très bien noté. */
+    public enum Reason { NEED, SECTOR, TOP_RATED }
+
+    /** Un coach proposé sur l'accueil, et la raison (codes de besoin ou de secteur). */
+    public record Suggestion(CoachItem coach, Reason reason, List<String> codes) {
+    }
+
+    /** Nombre de coachs proposés sur l'accueil. */
+    static final int SUGGESTIONS = 6;
+
+    /** Secteurs qui appellent une spécialité de coach en particulier. */
+    private static final Map<ClientProfile.Sector, String> SECTOR_SPECIALITY = Map.of(
+            ClientProfile.Sector.AGRICULTURE, "AGRIBUSINESS", ClientProfile.Sector.FOOD, "AGRIBUSINESS",
+            ClientProfile.Sector.TECH, "DIGITAL", ClientProfile.Sector.FINANCE, "FINANCE");
 
     /** Ce que la personne envoie ; les codes inconnus sont refusés. */
     public record ProfileCommand(String projectName, String summary, String sector, String stage, List<String> needs,
@@ -42,15 +65,20 @@ public class ClientSpaceService {
     private final ClientProfileRepository profiles;
     private final ClientFavoriteRepository favorites;
     private final CoachReads reads;
+    private final ReviewReads reviews;
     private final OfferBookingService bookings;
+    private final CoachDirectoryService directory;
     private final Clock clock;
 
     public ClientSpaceService(ClientProfileRepository profiles, ClientFavoriteRepository favorites, CoachReads reads,
-                              OfferBookingService bookings, Clock clock) {
+                              ReviewReads reviews, OfferBookingService bookings, CoachDirectoryService directory,
+                              Clock clock) {
         this.profiles = profiles;
         this.favorites = favorites;
         this.reads = reads;
+        this.reviews = reviews;
         this.bookings = bookings;
+        this.directory = directory;
         this.clock = clock;
     }
 
@@ -75,10 +103,13 @@ public class ClientSpaceService {
 
     public List<MyBooking> bookings(String email) {
         Instant now = clock.instant();
-        return reads.clientBookings(address(email)).stream().map(b -> {
+        List<ClientBooking> list = reads.clientBookings(address(email));
+        Map<UUID, Integer> ratings = reviews.myRatings(list.stream().map(ClientBooking::id).toList());
+        return list.stream().map(b -> {
             Instant until = b.startsAt().minus(OfferBookingService.CANCEL_NOTICE);
-            boolean cancellable = "CONFIRMED".equals(b.status()) && !b.slotCancelled() && now.isBefore(until);
-            return new MyBooking(b, until, cancellable);
+            boolean held = "CONFIRMED".equals(b.status()) && !b.slotCancelled();
+            Integer rating = ratings.get(b.id());
+            return new MyBooking(b, until, held && now.isBefore(until), rating, held && rating == null && b.endsAt().isBefore(now));
         }).toList();
     }
 
@@ -86,10 +117,54 @@ public class ClientSpaceService {
         bookings.cancelMine(bookingId, address(email));
     }
 
+    // ------------------------------------------------------------------ coachs proposés
+
+    /**
+     * Les coachs proposés sur l'accueil : d'abord ceux dont les spécialités répondent aux besoins de
+     * la fiche projet, puis à son secteur, puis les mieux notés ; à égalité, l'ordre de l'annuaire.
+     */
+    public List<Suggestion> suggestions(UUID userId) {
+        ClientProfile profile = profiles.findByUserId(userId).orElse(null);
+        List<String> needs = profile == null ? List.of() : profile.getNeeds();
+        String sectorNeed = profile == null || profile.getSector() == null ? null : SECTOR_SPECIALITY.get(profile.getSector());
+        List<CoachItem> all = directory.coaches(new Filters(null, null, null, null, null, false, null));
+        List<Scored> scored = new ArrayList<>();
+        for (int i = 0; i < all.size(); i++) {
+            CoachItem c = all.get(i);
+            List<String> specialities = c.directory().coach().specialities();
+            List<String> matched = needs.stream().filter(specialities::contains).toList();
+            boolean sector = sectorNeed != null && specialities.contains(sectorNeed);
+            boolean topRated = c.rating().count() >= 3 && c.rating().average() >= 4.5;
+            int score = matched.size() * 3 + (sector ? 2 : 0) + (topRated ? 1 : 0)
+                    + (c.directory().freeIntro() ? 1 : 0) + (c.directory().nextAt() != null ? 1 : 0);
+            Suggestion s = !matched.isEmpty() ? new Suggestion(c, Reason.NEED, matched)
+                    : sector ? new Suggestion(c, Reason.SECTOR, List.of(profile.getSector().name()))
+                    : topRated ? new Suggestion(c, Reason.TOP_RATED, List.of()) : new Suggestion(c, null, List.of());
+            scored.add(new Scored(s, score, i));
+        }
+        return scored.stream()
+                .sorted(Comparator.comparingInt(Scored::score).reversed().thenComparingInt(Scored::index))
+                .limit(SUGGESTIONS).map(Scored::suggestion).toList();
+    }
+
+    private record Scored(Suggestion suggestion, int score, int index) {
+    }
+
     // ------------------------------------------------------------------ favoris
 
     public List<String> favorites(UUID userId) {
         return reads.favoriteSlugs(userId);
+    }
+
+    /** Les cartes de mes coachs favoris encore publiés, dans l'ordre des favoris (les plus récents d'abord). */
+    public List<CoachItem> favoriteCards(UUID userId) {
+        List<String> slugs = reads.favoriteSlugs(userId);
+        if (slugs.isEmpty()) return List.of();
+        Map<String, CoachItem> bySlug = new HashMap<>();
+        for (CoachItem c : directory.coaches(new Filters(null, null, null, null, null, false, null))) {
+            bySlug.put(c.directory().coach().slug(), c);
+        }
+        return slugs.stream().map(bySlug::get).filter(Objects::nonNull).toList();
     }
 
     @Transactional

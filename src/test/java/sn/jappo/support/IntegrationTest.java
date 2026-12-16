@@ -68,7 +68,7 @@ public abstract class IntegrationTest {
                 {"firstName":"Awa","lastName":"Diallo","email":"%s","password":"%s","organizationName":"%s"}
                 """.formatted(email, PASSWORD, organizationName), 202);
         perform(post("/api/v1/auth/email/verify"), null,
-                "{\"token\":\"" + mailer.lastToken(email, "/verifier-email?token=") + "\"}", 204);
+                "{\"token\":\"" + mailer.lastToken(email, "/verifier-email?token=") + "\"}", 200);
         Account account = login(email, PASSWORD);
         JsonNode me = json(perform(get("/api/v1/me"), account.accessToken(), null, 200));
         JsonNode membership = me.get("memberships").get(0);

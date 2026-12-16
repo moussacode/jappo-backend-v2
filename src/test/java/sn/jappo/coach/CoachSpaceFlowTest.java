@@ -18,7 +18,7 @@ class CoachSpaceFlowTest extends IntegrationTest {
                 {"firstName":"Mariama","lastName":"Ba","email":"%s","password":"%s","kind":"COACH"}
                 """.formatted(email, PASSWORD), 202);
         perform(post("/api/v1/auth/email/verify"), null,
-                "{\"token\":\"" + mailer.lastToken(email, "/verifier-email?token=") + "\"}", 204);
+                "{\"token\":\"" + mailer.lastToken(email, "/verifier-email?token=") + "\"}", 200);
         Account coach = login(email, PASSWORD);
         JsonNode membership = json(perform(get("/api/v1/me"), coach.accessToken(), null, 200)).get("memberships").get(0);
         assertThat(membership.get("organizationName").asString()).isEqualTo("Mariama Ba");

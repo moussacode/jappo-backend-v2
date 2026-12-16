@@ -213,9 +213,13 @@ public class AuthService {
     }
 
     @Transactional
-    public void verifyEmail(String token) {
+    public Session verifyEmail(String token, ClientInfo client) {
         OneTimeToken stored = consume(token, OneTimeToken.Purpose.EMAIL_VERIFICATION);
-        users.findById(stored.getUserId()).ifPresent(u -> u.markEmailVerified(clock.instant()));
+        UserAccount user = users.findById(stored.getUserId()).filter(UserAccount::isActive)
+                .orElseThrow(() -> ApiException.unauthenticated("error.auth.sessionExpired"));
+        user.markEmailVerified(clock.instant());
+        // Le lien prouve que la boîte est à la personne : on la fait entrer sans redemander le mot de passe.
+        return open(user, client);
     }
 
     @Transactional

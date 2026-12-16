@@ -16,7 +16,12 @@ import org.springframework.web.bind.annotation.RestController;
 import sn.jappo.coach.api.ClientSpaceDtos.BookingResponse;
 import sn.jappo.coach.api.ClientSpaceDtos.ProfileRequest;
 import sn.jappo.coach.api.ClientSpaceDtos.ProfileResponse;
+import sn.jappo.coach.api.ClientSpaceDtos.ReviewRequest;
+import sn.jappo.coach.api.ClientSpaceDtos.ReviewResponse;
+import sn.jappo.coach.api.ClientSpaceDtos.SuggestionResponse;
 import sn.jappo.coach.app.ClientSpaceService;
+import sn.jappo.coach.app.CoachReviewService;
+import sn.jappo.coach.domain.CoachReview;
 import sn.jappo.shared.web.Items;
 import sn.jappo.shared.security.AuthUser;
 import sn.jappo.shared.security.CurrentUser;
@@ -30,9 +35,11 @@ import java.util.UUID;
 public class ClientSpaceController {
 
     private final ClientSpaceService space;
+    private final CoachReviewService reviews;
 
-    public ClientSpaceController(ClientSpaceService space) {
+    public ClientSpaceController(ClientSpaceService space, CoachReviewService reviews) {
         this.space = space;
+        this.reviews = reviews;
     }
 
     @Operation(summary = "Ma fiche projet", description = "Vide (onboarded = false) tant qu'elle n'a jamais été enregistrée.")
@@ -61,10 +68,33 @@ public class ClientSpaceController {
         space.cancel(id, me.email());
     }
 
+    @Operation(summary = "Noter une séance passée", description = "Une fois par réservation, après la séance. "
+            + "409 TOO_EARLY, ALREADY_REVIEWED ou NOT_REVIEWABLE (annulée) ; 404 si la réservation n'est pas à mon adresse.")
+    @PostMapping("/bookings/{id}/review")
+    @ResponseStatus(HttpStatus.CREATED)
+    public ReviewResponse review(@PathVariable UUID id, @Valid @RequestBody ReviewRequest body) {
+        AuthUser me = CurrentUser.require();
+        CoachReview review = reviews.review(me.id(), me.email(), id, body.rating(), body.comment());
+        return new ReviewResponse(review.getId(), review.getRating());
+    }
+
+    @Operation(summary = "Coachs proposés", description = "Six coachs choisis selon ma fiche projet (besoins, secteur), "
+            + "avec la raison : NEED, SECTOR, TOP_RATED ou null.")
+    @GetMapping("/suggested-coaches")
+    public Items<SuggestionResponse> suggestions() {
+        return new Items<>(space.suggestions(CurrentUser.require().id()).stream().map(SuggestionResponse::of).toList());
+    }
+
     @Operation(summary = "Mes coachs favoris", description = "Leurs adresses (slugs), les plus récents d'abord.")
     @GetMapping("/favorite-coaches")
     public Items<String> favorites() {
         return new Items<>(space.favorites(CurrentUser.require().id()));
+    }
+
+    @Operation(summary = "Les cartes de mes coachs favoris", description = "Comme dans l'annuaire, dans l'ordre des favoris.")
+    @GetMapping("/favorite-coaches/cards")
+    public Items<DirectoryDtos.DirectoryCoachResponse> favoriteCards() {
+        return new Items<>(space.favoriteCards(CurrentUser.require().id()).stream().map(DirectoryDtos.DirectoryCoachResponse::of).toList());
     }
 
     @Operation(summary = "Garder un coach en favori")
