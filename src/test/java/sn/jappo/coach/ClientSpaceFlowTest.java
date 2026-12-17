@@ -51,11 +51,11 @@ class ClientSpaceFlowTest extends IntegrationTest {
 
         Account fatou = signup("Fatou", "ACCOUNT");
 
-        // Réservé sans compte, avant de s'inscrire (adresse en majuscules) : retrouvé dans son espace
+        // Réservé avec son compte : retrouvé dans son espace
         for (int i = 0; i < 2; i++) {
-            perform(post("/api/v1/public/offers/" + offerSlug + "/bookings"), null, """
-                    {"slotId":"%s","name":"Fatou Diop","email":"%s","idempotencyKey":"%s"}
-                    """.formatted(slots.get(i).get("id").asString(), fatou.email().toUpperCase(), UUID.randomUUID()), 201);
+            perform(post("/api/v1/offers/" + offerSlug + "/bookings"), fatou.accessToken(), """
+                    {"slotId":"%s","name":"Fatou Diop","idempotencyKey":"%s"}
+                    """.formatted(slots.get(i).get("id").asString(), UUID.randomUUID()), 201);
         }
         JsonNode bookings = json(perform(get("/api/v1/me/bookings"), fatou.accessToken(), null, 200)).get("items");
         assertThat(bookings).hasSize(2);

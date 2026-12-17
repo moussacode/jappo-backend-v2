@@ -222,7 +222,8 @@ Sauf indication, les chemins commencent par `/api/v1/orgs/{orgId}`. Dans la colo
 |---|---|---|---|
 | POST | `/auth/signup` | P | Créer son compte **et** sa structure (devient admin) |
 | POST | `/auth/login` | P | Connexion email + mot de passe ; renvoie le jeton d'accès, pose le cookie |
-| POST | `/auth/google` | P | Connexion ou inscription Google |
+| POST | `/auth/google` | P | Connexion Google ; `{idToken, create?}` : avec `create: true` (réservation), le compte est créé s'il n'existe pas |
+| POST | `/auth/quick-signup` | P, 5 par heure et par IP | Créer son compte dans une réservation (étape 52) : `{firstName, lastName, email, password}` ; la session s'ouvre sans attendre la vérification de l'adresse (lien envoyé). 409 `ACCOUNT_EXISTS` : se connecter |
 | POST | `/auth/refresh` | P (cookie) | Nouveau jeton d'accès, rotation du cookie |
 | POST | `/auth/logout` | U | Révoque la famille du jeton de renouvellement |
 | POST | `/auth/logout-everywhere` | U | Incrémente `tokenVersion` |
@@ -234,6 +235,7 @@ Sauf indication, les chemins commencent par `/api/v1/orgs/{orgId}`. Dans la colo
 | POST | `/invitations/{token}/accept` | P ou U | Crée le compte si besoin, crée le membre, et pour un entrepreneur le projet et sa participation |
 | GET | `/me` | U | Profil et liste des structures (rôle dans chacune) |
 | PATCH | `/me` | U | Nom, prénom, langue (`locale` : `fr`, `en`, `wo` ou `zdj`) ; null : inchangé |
+| PUT | `/me/email` | U | `{email}` : corrige une adresse **pas encore vérifiée** (faute de frappe à la réservation). Les réservations suivent, le lien de vérification et les confirmations des séances à venir repartent à la nouvelle adresse (nouveau lien d'annulation). 409 `EMAIL_VERIFIED` ou `EMAIL_TAKEN` |
 | POST | `/me/password` | U | Changer de mot de passe (ancien requis) ; révoque les autres sessions |
 | GET, PUT | `/me/notification-preferences` | U | Préférences par type d'événement |
 | GET | `/document-templates` | U | Modèles de documents (BMC, business plan, pitch deck) et leur définition |
@@ -693,8 +695,10 @@ où il reste de la place).
 
 ### 8.19 Réservations (étape 44)
 
-On réserve une date d'une offre publiée **sans compte**, comme sur une billetterie : nom, email,
-WhatsApp et message facultatifs. La place se prend de façon atomique (`seats_taken < capacity`, dans
+On réserve une date d'une offre publiée **avec son compte** (depuis l'étape 52 ; il se crée dans la
+réservation, § 8.1 `quick-signup` ou Google) : nom, WhatsApp et message facultatifs, l'adresse est
+celle du compte. Gratuite, la réservation est confirmée tout de suite ; payante, elle est
+`PENDING_PAYMENT` et la place est gardée 10 minutes (`holdUntil`) en attendant le paiement (§ 8.25). La place se prend de façon atomique (`seats_taken < capacity`, dans
 la même requête) ; `idempotencyKey`, tirée par le navigateur à l'ouverture du formulaire, fait qu'un
 double envoi rend la même réservation. La personne reçoit un email avec un lien personnel
 (`/reservation/{token}`, secret haché en base) pour consulter ou annuler, jusqu'à 24 h avant le
@@ -702,7 +706,7 @@ début. Le coach reçoit un email à chaque réservation et à chaque annulation
 
 | Méthode | Route | Qui | Effet |
 |---|---|---|---|
-| POST | `/public/offers/{slug}/bookings` | public, 20 par heure et par IP | `{slotId, name, email, phone?, note?, locale?, idempotencyKey}` → 201 et la réservation, avec `cancelToken` la première fois seulement. 409 `SLOT_FULL`, `SLOT_UNAVAILABLE` (annulée ou passée), `ALREADY_BOOKED` (même email, même date) |
+| POST | `/offers/{slug}/bookings` | connecté, 20 par heure et par IP | `{slotId, name, phone?, note?, locale?, idempotencyKey}` → 201 et la réservation (`status`, `amount`, `currency`, `holdUntil`, `paidAt`), avec `cancelToken` seulement quand elle est confirmée tout de suite (gratuite). Une réservation en attente pour la même date est reprise. 409 `SLOT_FULL`, `SLOT_UNAVAILABLE` (annulée ou passée), `ALREADY_BOOKED` (même email, même date) |
 | GET | `/public/bookings/{token}` | public | la réservation : offre, date, lieu, coach, `status`, `cancellable`, `cancellableUntil` |
 | POST | `/public/bookings/cancel` | public | `{token}` ; la place se libère. 409 `TOO_LATE` à moins de 24 h |
 | GET | `/orgs/{orgId}/offers/{id}/bookings` | admin d'un espace `COACH` | les réservations de l'offre, annulées comprises, avec la date du créneau |
@@ -815,6 +819,26 @@ l'annuaire portent `coverKey` : null sans image, sinon une courte version à ajo
 (`?v=`) pour que le navigateur reprenne la nouvelle image quand elle change. Les cartes d'offres de
 l'annuaire portent aussi `speciality`, la spécialité principale du coach, pour choisir
 l'illustration.
+
+### 8.25 Paiement des réservations (étape 52)
+
+Comme sur une billetterie, on paie dans JAPPO : mobile money (le téléphone reçoit une demande à
+valider) ou carte. Le prestataire est derrière une interface (`PaymentProvider`) ; tant que les vrais
+ne sont pas branchés, un prestataire factice (`FAKE`) confirme 3 secondes après le début, et refuse
+un numéro qui finit par `0000`. La réservation n'est confirmée qu'une fois payée : la confirmation
+part alors avec le reçu (montant, référence du paiement) et le lien d'annulation, et le coach est
+prévenu. Le coach ne voit pas les réservations en attente.
+
+| Méthode | Route | Qui | Effet |
+|---|---|---|---|
+| POST | `/me/bookings/{id}/payments` | la personne qui a réservé | `{method: MOBILE_MONEY \| CARD, phone?, idempotencyKey}` → 201 et le paiement `PENDING` (`id`, `status`, `failureCode`, `amount`, `currency`, `bookingStatus`, `holdUntil`) ; un paiement déjà en cours est rendu tel quel, et la place est gardée 5 minutes de plus. 422 `phone` en mobile money, 409 `ALREADY_PAID`, `NOT_PAYABLE` ou `HOLD_EXPIRED`, 404 pour la réservation d'un autre |
+| GET | `/me/payments/{id}` | idem | où en est le paiement : `PENDING`, `SUCCEEDED` ou `FAILED` (`failureCode` : `DECLINED`…). L'écran le demande toutes les 2 secondes |
+
+Une place gardée et pas payée à temps est libérée (`EXPIRED`) par une tâche toutes les 30 secondes,
+sauf si un paiement a commencé il y a moins de 30 minutes. Un paiement qui réussit en retard reprend
+une place s'il en reste ; sinon, ou si la réservation a été annulée entre-temps, il est marqué
+`refund_due` pour être remboursé (étape 54). Retrouver un paiement par le numéro de mobile money,
+pour l'équipe, passe par `PaymentReads`.
 
 ## 9. Correspondance écrans ↔ routes
 

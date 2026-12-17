@@ -23,10 +23,16 @@ public final class AuthDtos {
     public record LoginRequest(@NotBlank @Size(max = 254) String email, @NotBlank @Size(max = 128) String password) {
     }
 
-    public record GoogleRequest(@NotBlank @Size(max = 4096) String idToken) {
+    /** {@code create} : créer le compte s'il n'existe pas (réservation, étape 52). */
+    public record GoogleRequest(@NotBlank @Size(max = 4096) String idToken, Boolean create) {
     }
 
     public record EmailRequest(@NotBlank @Email @Size(max = 254) String email) {
+    }
+
+    /** Créer son compte dans une réservation : la session s'ouvre tout de suite (étape 52). */
+    public record QuickSignupRequest(@NotBlank @Size(max = 100) String firstName, @NotBlank @Size(max = 100) String lastName,
+                                     @NotBlank @Email @Size(max = 254) String email, @NotBlank @Size(max = 128) String password) {
     }
 
     public record TokenRequest(@NotBlank @Size(max = 100) String token) {

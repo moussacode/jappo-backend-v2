@@ -124,9 +124,9 @@ class CoachDirectoryFlowTest extends IntegrationTest {
         assertThat(proof.get("sessions").asInt()).isZero();
         assertThat(proof.get("since").isNull()).isFalse();
         String slotId = json(perform(get("/api/v1/public/offers/" + offer.get("slug").asString()), null, null, 200)).get("slots").get(0).get("id").asString();
-        perform(post("/api/v1/public/offers/" + offer.get("slug").asString() + "/bookings"), null, """
-                {"slotId":"%s","name":"Kofi Mensah","email":"%s","idempotencyKey":"%s"}
-                """.formatted(slotId, uniqueEmail("kofi"), UUID.randomUUID()), 201);
+        perform(post("/api/v1/offers/" + offer.get("slug").asString() + "/bookings"), quickAccount(uniqueEmail("kofi")).accessToken(), """
+                {"slotId":"%s","name":"Kofi Mensah","idempotencyKey":"%s"}
+                """.formatted(slotId, UUID.randomUUID()), 201);
         clock.advance(java.time.Duration.ofDays(2));
         try {
             proof = json(perform(get("/api/v1/public/coaches/" + slug), null, null, 200)).get("proof");

@@ -9,10 +9,12 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 import sn.jappo.auth.api.dto.AuthDtos.ChangePasswordRequest;
+import sn.jappo.auth.api.dto.AuthDtos.EmailRequest;
 import sn.jappo.auth.api.dto.AuthDtos.MeResponse;
 import sn.jappo.auth.api.dto.AuthDtos.SessionResponse;
 import sn.jappo.auth.api.dto.AuthDtos.UpdateMeRequest;
@@ -50,6 +52,15 @@ public class MeController {
     public MeResponse update(@Valid @RequestBody UpdateMeRequest body) {
         UUID userId = CurrentUser.require().id();
         me.update(userId, body.firstName(), body.lastName(), body.locale());
+        return MeResponse.of(me.me(userId));
+    }
+
+    @Operation(summary = "Corriger son adresse email", description = "Seulement tant qu'elle n'est pas vérifiée (faute de "
+            + "frappe à la réservation) ; le lien de vérification part à la nouvelle. 409 EMAIL_VERIFIED ou EMAIL_TAKEN.")
+    @PutMapping("/email")
+    public MeResponse correctEmail(@Valid @RequestBody EmailRequest body) {
+        UUID userId = CurrentUser.require().id();
+        auth.correctUnverifiedEmail(userId, body.email());
         return MeResponse.of(me.me(userId));
     }
 

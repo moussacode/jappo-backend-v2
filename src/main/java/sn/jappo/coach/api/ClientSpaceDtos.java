@@ -42,7 +42,8 @@ public final class ClientSpaceDtos {
                                   String offerKind, boolean online, String location, Instant startsAt, Instant endsAt,
                                   String coachSlug, String coachFirstName, String coachLastName, String activityName,
                                   boolean coachHasPhoto, Instant bookedAt, Instant cancellableUntil, boolean cancellable,
-                                  Integer myRating, boolean reviewable) {
+                                  Integer myRating, boolean reviewable, UUID slotId, Integer amount, String currency,
+                                  Instant holdUntil, Instant paidAt, boolean payable) {
         static BookingResponse of(ClientSpaceService.MyBooking m) {
             ClientBooking b = m.booking();
             // Un créneau annulé par le coach : la réservation l'est aussi, même si l'état n'a pas suivi.
@@ -51,7 +52,7 @@ public final class ClientSpaceDtos {
             return new BookingResponse(b.id(), status, by, b.offerSlug(), b.offerTitle(), b.offerKind(), b.online(),
                     b.location(), b.startsAt(), b.endsAt(), b.coachSlug(), b.coachFirstName(), b.coachLastName(),
                     b.activityName(), b.coachHasPhoto(), b.bookedAt(), m.cancellableUntil(), m.cancellable(), m.myRating(),
-                    m.reviewable());
+                    m.reviewable(), b.slotId(), b.amount(), b.currency(), b.holdUntil(), b.paidAt(), m.payable());
         }
     }
 

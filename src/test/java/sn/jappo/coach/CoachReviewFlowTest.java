@@ -57,9 +57,9 @@ class CoachReviewFlowTest extends IntegrationTest {
 
         Account fatou = signup("Fatou", "ACCOUNT");
         Account omar = signup("Omar", "ACCOUNT");
-        perform(post("/api/v1/public/offers/" + offer.get("slug").asString() + "/bookings"), null, """
-                {"slotId":"%s","name":"Fatou Diop","email":"%s","idempotencyKey":"%s"}
-                """.formatted(slot.get("id").asString(), fatou.email(), UUID.randomUUID()), 201);
+        perform(post("/api/v1/offers/" + offer.get("slug").asString() + "/bookings"), fatou.accessToken(), """
+                {"slotId":"%s","name":"Fatou Diop","idempotencyKey":"%s"}
+                """.formatted(slot.get("id").asString(), UUID.randomUUID()), 201);
         String bookingId = json(perform(get("/api/v1/me/bookings"), fatou.accessToken(), null, 200)).get("items").get(0).get("id").asString();
         String review = "/api/v1/me/bookings/" + bookingId + "/review";
 

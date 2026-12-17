@@ -85,6 +85,12 @@ public class UserAccount extends BaseEntity {
         lastLoginAt = at;
     }
 
+    /** Corrige l'adresse (jamais vérifiée) : il faudra la vérifier à nouveau. */
+    public void changeEmail(String email) {
+        this.email = normalizeEmail(email);
+        this.emailVerifiedAt = null;
+    }
+
     public void rename(String firstName, String lastName) {
         this.firstName = firstName.strip();
         this.lastName = lastName.strip();

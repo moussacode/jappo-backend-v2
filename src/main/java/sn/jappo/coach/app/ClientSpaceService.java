@@ -36,8 +36,9 @@ import java.util.UUID;
 public class ClientSpaceService {
 
     /** Une réservation et ce que la personne peut en faire : l'annuler avant, la noter après. */
+    /** {@code payable} : en attente de paiement, place encore gardée (étape 52). */
     public record MyBooking(ClientBooking booking, Instant cancellableUntil, boolean cancellable, Integer myRating,
-                            boolean reviewable) {
+                            boolean reviewable, boolean payable) {
     }
 
     /** Pourquoi un coach est proposé : ses spécialités répondent aux besoins, au secteur, ou il est très bien noté. */
@@ -109,7 +110,10 @@ public class ClientSpaceService {
             Instant until = b.startsAt().minus(OfferBookingService.CANCEL_NOTICE);
             boolean held = "CONFIRMED".equals(b.status()) && !b.slotCancelled();
             Integer rating = ratings.get(b.id());
-            return new MyBooking(b, until, held && now.isBefore(until), rating, held && rating == null && b.endsAt().isBefore(now));
+            boolean payable = "PENDING_PAYMENT".equals(b.status()) && b.holdUntil() != null && b.holdUntil().isAfter(now)
+                    && !b.slotCancelled();
+            return new MyBooking(b, until, held && now.isBefore(until), rating, held && rating == null && b.endsAt().isBefore(now),
+                    payable);
         }).toList();
     }
 

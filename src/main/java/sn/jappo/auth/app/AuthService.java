@@ -1,5 +1,6 @@
 package sn.jappo.auth.app;
 
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -13,6 +14,7 @@ import sn.jappo.shared.config.AppProperties;
 import sn.jappo.shared.error.ApiException;
 import sn.jappo.shared.mail.Mailer;
 import sn.jappo.shared.ratelimit.RateLimiter;
+import sn.jappo.shared.security.AccountEmailChanged;
 import sn.jappo.shared.security.JwtService;
 import sn.jappo.shared.security.SecureTokens;
 
@@ -62,6 +64,12 @@ public class AuthService {
     /** Empreinte BCrypt réelle : même coût de calcul quand le compte n'existe pas (pas d'énumération). */
     private final String dummyHash;
     private final TransactionTemplate transaction;
+    private ApplicationEventPublisher events;
+
+    @org.springframework.beans.factory.annotation.Autowired
+    void setEvents(ApplicationEventPublisher events) {
+        this.events = events;
+    }
 
     public AuthService(UserAccountRepository users, OneTimeTokenRepository oneTimeTokens, RefreshTokenService refreshTokens,
                        PasswordEncoder encoder, PasswordPolicy passwordPolicy,
@@ -107,6 +115,48 @@ public class AuthService {
         return Optional.of(created.getId());
     }
 
+    /**
+     * Inscription dans une réservation (étape 52) : le compte est créé et la session ouverte tout de
+     * suite, sans attendre la vérification de l'adresse (le lien part par email). Contrairement à
+     * l'inscription classique, une adresse déjà connue est signalée (409 ACCOUNT_EXISTS), pour proposer
+     * de se connecter à la place : les essais sont limités par IP.
+     */
+    public Session registerAndOpen(NewAccount account, ClientInfo client) {
+        rateLimiter.check("signup:ip:" + client.ip(), 5, Duration.ofHours(1));
+        String email = UserAccount.normalizeEmail(account.email());
+        passwordPolicy.check(account.password(), email);
+        if (users.existsByEmail(email)) throw ApiException.conflict("ACCOUNT_EXISTS", "error.auth.accountExists");
+        return transaction.execute(s -> {
+            UserAccount user = new UserAccount(email, account.firstName(), account.lastName());
+            user.setLocale(Languages.current());
+            user.setPasswordHash(encoder.encode(account.password()));
+            users.save(user);
+            sendVerification(user);
+            return open(user, client);
+        });
+    }
+
+    /**
+     * Corrige l'adresse d'un compte jamais vérifié (faute de frappe à la réservation) et renvoie le lien
+     * de vérification à la nouvelle. 409 EMAIL_VERIFIED (déjà vérifiée : on ne la change pas ici) ou
+     * EMAIL_TAKEN.
+     */
+    @Transactional
+    public UserAccount correctUnverifiedEmail(UUID userId, String newEmail) {
+        rateLimiter.check("email-correction:" + userId, 5, Duration.ofHours(1));
+        UserAccount user = users.findById(userId).filter(UserAccount::isActive).orElseThrow(ApiException::notFound);
+        if (user.getEmailVerifiedAt() != null) throw ApiException.conflict("EMAIL_VERIFIED", "error.auth.emailVerified");
+        String email = UserAccount.normalizeEmail(newEmail);
+        if (email.equals(user.getEmail())) return user;
+        if (users.existsByEmail(email)) throw ApiException.conflict("EMAIL_TAKEN", "error.auth.emailTaken");
+        String old = user.getEmail();
+        user.changeEmail(email);
+        users.flush();
+        events.publishEvent(new AccountEmailChanged(userId, old, email));
+        sendVerification(user);
+        return user;
+    }
+
     /** Annule un compte tout juste créé, quand l'inscription n'a pas pu aller au bout. */
     public void discardRegistration(UUID userId) {
         transaction.executeWithoutResult(s -> users.deleteById(userId));
@@ -139,17 +189,39 @@ public class AuthService {
     /** Connexion Google : compte existant (par sujet Google ou par email vérifié). */
     @Transactional
     public Session loginWithGoogle(String idToken, ClientInfo client) {
+        return loginWithGoogle(idToken, client, false);
+    }
+
+    /**
+     * Connexion Google ; avec {@code create}, un compte est créé s'il n'existe pas (réservation,
+     * étape 52) : l'adresse vient de Google, elle est donc déjà vérifiée.
+     */
+    @Transactional
+    public Session loginWithGoogle(String idToken, ClientInfo client, boolean create) {
         rateLimiter.check("google:ip:" + client.ip(), 10, Duration.ofMinutes(1));
         GoogleTokenVerifier.GoogleIdentity identity = google.verify(idToken)
                 .orElseThrow(() -> ApiException.unauthenticated("error.auth.googleFailed"));
         UserAccount user = users.findByGoogleSubject(identity.subject())
                 .or(() -> users.findByEmail(UserAccount.normalizeEmail(identity.email())))
                 .filter(UserAccount::isActive)
+                .or(() -> create ? Optional.of(createFromGoogle(identity)) : Optional.empty())
                 .orElseThrow(() -> new ApiException(org.springframework.http.HttpStatus.NOT_FOUND, "ACCOUNT_NOT_FOUND",
                         "error.auth.noAccount"));
         if (user.getGoogleSubject() == null) user.linkGoogle(identity.subject());
         user.markEmailVerified(clock.instant());
         return open(user, client);
+    }
+
+    private UserAccount createFromGoogle(GoogleTokenVerifier.GoogleIdentity identity) {
+        String email = UserAccount.normalizeEmail(identity.email());
+        // Un compte désactivé avec cette adresse : on n'en recrée pas un autre.
+        if (users.existsByEmail(email)) throw ApiException.unauthenticated("error.auth.googleFailed");
+        String first = identity.firstName() == null || identity.firstName().isBlank() ? email.substring(0, email.indexOf('@'))
+                : identity.firstName();
+        UserAccount user = new UserAccount(email, first, identity.lastName() == null ? "" : identity.lastName());
+        user.setLocale(Languages.current());
+        user.linkGoogle(identity.subject());
+        return users.save(user);
     }
 
     // La révocation d'une famille réutilisée doit être enregistrée malgré le refus (401).

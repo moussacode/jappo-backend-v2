@@ -91,6 +91,15 @@ public abstract class IntegrationTest {
                 UUID.fromString(body.get("organizationId").asString()), UUID.fromString(body.get("memberId").asString()));
     }
 
+    /** Compte créé dans une réservation (étape 52) : session ouverte tout de suite, adresse pas encore vérifiée. */
+    protected Account quickAccount(String email) throws Exception {
+        MvcResult result = perform(post("/api/v1/auth/quick-signup"), null, """
+                {"firstName":"Fatou","lastName":"Sow","email":"%s","password":"%s"}
+                """.formatted(email, PASSWORD), 200);
+        return new Account(email, json(result).get("accessToken").asString(),
+                result.getResponse().getCookie("jappo_refresh"), null, null);
+    }
+
     protected Account login(String email, String password) throws Exception {
         MvcResult result = perform(post("/api/v1/auth/login"), null,
                 "{\"email\":\"%s\",\"password\":\"%s\"}".formatted(email, password), 200);

@@ -45,10 +45,18 @@ class CoachBookingFlowTest extends IntegrationTest {
                 slots.get(0).get("id").asString(), slots.get(1).get("id").asString());
     }
 
+    private final java.util.Map<String, Account> accounts = new java.util.HashMap<>();
+
+    /** Réserve avec le compte de cette adresse, créé dans la réservation la première fois (étape 52). */
     private JsonNode book(Setup s, String slotId, String email, String key, int status) throws Exception {
-        return json(perform(post("/api/v1/public/offers/" + s.slug() + "/bookings"), null, """
-                {"slotId":"%s","name":"Fatou Sow","email":"%s","phone":"+221 77 123 45 67","idempotencyKey":"%s"}
-                """.formatted(slotId, email, key), status));
+        Account account = accounts.get(email);
+        if (account == null) {
+            account = quickAccount(email);
+            accounts.put(email, account);
+        }
+        return json(perform(post("/api/v1/offers/" + s.slug() + "/bookings"), account.accessToken(), """
+                {"slotId":"%s","name":"Fatou Sow","phone":"+221 77 123 45 67","idempotencyKey":"%s"}
+                """.formatted(slotId, key), status));
     }
 
     private int seatsLeft(Setup s, String slotId) throws Exception {
@@ -59,7 +67,7 @@ class CoachBookingFlowTest extends IntegrationTest {
     }
 
     @Test
-    void reserver_sans_compte_puis_annuler_par_le_lien() throws Exception {
+    void reserver_avec_son_compte_puis_annuler_par_le_lien() throws Exception {
         Setup s = setup();
         String alice = uniqueEmail("alice");
         String key = UUID.randomUUID().toString();

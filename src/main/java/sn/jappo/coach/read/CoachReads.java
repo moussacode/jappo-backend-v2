@@ -435,13 +435,15 @@ public class CoachReads {
     public record ClientBooking(UUID id, UUID organizationId, String status, String cancelledBy, String offerSlug,
                                 String offerTitle, String offerKind, boolean online, String location, Instant startsAt,
                                 Instant endsAt, boolean slotCancelled, String coachSlug, String coachFirstName,
-                                String coachLastName, String activityName, boolean coachHasPhoto, Instant bookedAt) {
+                                String coachLastName, String activityName, boolean coachHasPhoto, Instant bookedAt,
+                                UUID slotId, Integer amount, String currency, Instant holdUntil, Instant paidAt) {
     }
 
     private static final String CLIENT_BOOKING = """
             SELECT BIN_TO_UUID(b.id) AS id, BIN_TO_UUID(b.organization_id) AS org_id, b.status, b.cancelled_by,
               f.slug AS offer_slug, f.title, f.kind, f.online, f.location, s.starts_at, s.ends_at,
               s.cancelled_at IS NOT NULL AS slot_cancelled, b.created_at,
+              BIN_TO_UUID(b.slot_id) AS slot_id, b.amount, b.currency, b.hold_until, b.paid_at,
               CASE WHEN p.published_at IS NOT NULL AND p.hidden_at IS NULL THEN p.slug END AS coach_slug,
               o.name AS activity_name, o.logo_file_id IS NOT NULL AS has_photo,
               (SELECT u.first_name FROM member m JOIN user_account u ON u.id = m.user_id
@@ -455,7 +457,7 @@ public class CoachReads {
               JOIN coach_offer f ON f.id = b.offer_id
               JOIN organization o ON o.id = b.organization_id
               LEFT JOIN coach_profile p ON p.organization_id = b.organization_id
-            WHERE b.email = ?
+            WHERE b.email = ? AND b.status <> 'EXPIRED'
             """;
 
     /** Les réservations prises avec cette adresse, avec ou sans compte (300 au plus). */
@@ -479,7 +481,13 @@ public class CoachReads {
                 rs.getTimestamp("starts_at").toInstant(), rs.getTimestamp("ends_at").toInstant(),
                 rs.getBoolean("slot_cancelled"), rs.getString("coach_slug"), rs.getString("first_name"),
                 rs.getString("last_name"), rs.getString("activity_name"), rs.getBoolean("has_photo"),
-                rs.getTimestamp("created_at").toInstant());
+                rs.getTimestamp("created_at").toInstant(), UUID.fromString(rs.getString("slot_id")),
+                (Integer) rs.getObject("amount"), rs.getString("currency"), instant(rs.getTimestamp("hold_until")),
+                instant(rs.getTimestamp("paid_at")));
+    }
+
+    private static Instant instant(Timestamp t) {
+        return t == null ? null : t.toInstant();
     }
 
     /** L'identifiant du profil d'un coach publié, d'après son adresse. */

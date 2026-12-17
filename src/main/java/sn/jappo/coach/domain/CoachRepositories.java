@@ -63,6 +63,22 @@ public final class CoachRepositories {
         List<OfferBooking> findBySlotIdAndStatus(UUID slotId, OfferBooking.Status status);
 
         Optional<OfferBooking> findByIdAndOfferId(UUID id, UUID offerId);
+
+        Optional<OfferBooking> findFirstBySlotIdAndEmailAndStatus(UUID slotId, String email, OfferBooking.Status status);
+
+        List<OfferBooking> findByUserId(UUID userId);
+    }
+
+    public interface BookingPaymentRepository extends JpaRepository<BookingPayment, UUID> {
+        Optional<BookingPayment> findByIdempotencyKey(String key);
+
+        Optional<BookingPayment> findByProviderAndProviderRef(String provider, String providerRef);
+
+        Optional<BookingPayment> findByIdAndBookingId(UUID id, UUID bookingId);
+
+        boolean existsByBookingIdAndStatus(UUID bookingId, BookingPayment.Status status);
+
+        List<BookingPayment> findByBookingIdAndStatus(UUID bookingId, BookingPayment.Status status);
     }
 
     public interface CoachConversationRepository extends JpaRepository<CoachConversation, UUID> {

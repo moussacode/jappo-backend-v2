@@ -14,6 +14,7 @@ import sn.jappo.auth.api.dto.AuthDtos.Accepted;
 import sn.jappo.auth.api.dto.AuthDtos.EmailRequest;
 import sn.jappo.auth.api.dto.AuthDtos.GoogleRequest;
 import sn.jappo.auth.api.dto.AuthDtos.LoginRequest;
+import sn.jappo.auth.api.dto.AuthDtos.QuickSignupRequest;
 import sn.jappo.auth.api.dto.AuthDtos.ResetPasswordRequest;
 import sn.jappo.auth.api.dto.AuthDtos.SessionResponse;
 import sn.jappo.auth.api.dto.AuthDtos.TokenRequest;
@@ -43,10 +44,19 @@ public class AuthController {
         return session(auth.login(body.email(), body.password(), client(request)));
     }
 
-    @Operation(summary = "Se connecter avec Google", description = "Public. Compte existant uniquement.")
+    @Operation(summary = "Se connecter avec Google", description = "Public. Compte existant, sauf avec create=true "
+            + "(réservation) : le compte est alors créé, adresse vérifiée par Google.")
     @PostMapping("/google")
     public ResponseEntity<SessionResponse> google(@Valid @RequestBody GoogleRequest body, HttpServletRequest request) {
-        return session(auth.loginWithGoogle(body.idToken(), client(request)));
+        return session(auth.loginWithGoogle(body.idToken(), client(request), Boolean.TRUE.equals(body.create())));
+    }
+
+    @Operation(summary = "Créer son compte dans une réservation", description = "Public, 5 par heure et par IP. "
+            + "Ouvre la session sans attendre la vérification de l'adresse (lien envoyé par email). 409 ACCOUNT_EXISTS : se connecter.")
+    @PostMapping("/quick-signup")
+    public ResponseEntity<SessionResponse> quickSignup(@Valid @RequestBody QuickSignupRequest body, HttpServletRequest request) {
+        return session(auth.registerAndOpen(new AuthService.NewAccount(body.firstName(), body.lastName(), body.email(),
+                body.password()), client(request)));
     }
 
     @Operation(summary = "Renouveler le jeton d'accès", description = "Public (cookie). En-tête X-Requested-With: jappo obligatoire.")
