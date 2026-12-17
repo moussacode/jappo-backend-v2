@@ -42,10 +42,11 @@ public class PaymentReads {
                 UUID.fromString(rs.getString("booking_id")), rs.getString("provider_ref"), rs.getString("phone"));
     }
 
-    /** Un paiement d'une réservation prise avec cette adresse. */
-    public Optional<PaymentRef> paymentOfEmail(UUID paymentId, String email) {
-        return jdbc.query(PAYMENT + " JOIN offer_booking b ON b.id = p.booking_id WHERE p.id = UUID_TO_BIN(?) AND b.email = ?",
-                (rs, i) -> payment(rs), paymentId.toString(), email).stream().findFirst();
+    /** Un paiement d'une de mes réservations (voir {@link CoachReads#MINE}). */
+    public Optional<PaymentRef> myPayment(UUID paymentId, UUID userId, String email) {
+        Object[] mine = CoachReads.mine(userId, email);
+        return jdbc.query(PAYMENT + " JOIN offer_booking b ON b.id = p.booking_id WHERE p.id = UUID_TO_BIN(?) AND " + CoachReads.MINE,
+                (rs, i) -> payment(rs), paymentId.toString(), mine[0], mine[1], mine[2]).stream().findFirst();
     }
 
     /** Un paiement d'après la référence du prestataire (sa confirmation). */
@@ -89,7 +90,7 @@ public class PaymentReads {
     /** L'adresse d'un compte a changé : ses réservations suivent (elles se retrouvent par l'adresse). */
     public int moveBookings(UUID userId, String oldEmail, String newEmail) {
         return jdbc.update("""
-                UPDATE offer_booking SET email = ? WHERE email = ? AND (user_id IS NULL OR user_id = UUID_TO_BIN(?))
+                UPDATE offer_booking SET email = ? WHERE email = ? AND user_id = UUID_TO_BIN(?)
                 """, newEmail, oldEmail, userId.toString());
     }
 }

@@ -439,6 +439,19 @@ public class CoachReads {
                                 UUID slotId, Integer amount, String currency, Instant holdUntil, Instant paidAt) {
     }
 
+    /**
+     * « À moi » (réservation {@code b}) : prise avec mon compte ; ou, sans compte, avec mon adresse, mais
+     * seulement une fois l'adresse vérifiée. Sinon, créer un compte avec l'adresse d'un autre suffirait à
+     * voir et annuler ses réservations. Paramètres : {@link #mine(UUID, String)}.
+     */
+    public static final String MINE = """
+            (b.user_id = UUID_TO_BIN(?) OR (b.user_id IS NULL AND b.email = ? AND EXISTS (
+              SELECT 1 FROM user_account va WHERE va.id = UUID_TO_BIN(?) AND va.email_verified_at IS NOT NULL)))""";
+
+    public static Object[] mine(UUID userId, String email) {
+        return new Object[]{userId.toString(), email, userId.toString()};
+    }
+
     private static final String CLIENT_BOOKING = """
             SELECT BIN_TO_UUID(b.id) AS id, BIN_TO_UUID(b.organization_id) AS org_id, b.status, b.cancelled_by,
               f.slug AS offer_slug, f.title, f.kind, f.online, f.location, s.starts_at, s.ends_at,
@@ -457,21 +470,21 @@ public class CoachReads {
               JOIN coach_offer f ON f.id = b.offer_id
               JOIN organization o ON o.id = b.organization_id
               LEFT JOIN coach_profile p ON p.organization_id = b.organization_id
-            WHERE b.email = ? AND b.status <> 'EXPIRED'
-            """;
+            WHERE """ + MINE + " AND b.status <> 'EXPIRED' ";
 
-    /** Les réservations prises avec cette adresse, avec ou sans compte (300 au plus). */
-    public List<ClientBooking> clientBookings(String email) {
-        return jdbc.query(CLIENT_BOOKING + " ORDER BY s.starts_at DESC LIMIT 300", (rs, i) -> clientBooking(rs), email);
+
+    /** Mes réservations, avec mon compte ou, adresse vérifiée, d'avant mon compte (300 au plus). */
+    public List<ClientBooking> clientBookings(UUID userId, String email) {
+        return jdbc.query(CLIENT_BOOKING + " ORDER BY s.starts_at DESC LIMIT 300", (rs, i) -> clientBooking(rs), mine(userId, email));
     }
 
-    /** Une réservation, si elle a été prise avec cette adresse. */
-    public Optional<BookingRef> bookingOfEmail(UUID bookingId, String email) {
-        return jdbc.query("""
-                SELECT BIN_TO_UUID(id) AS id, BIN_TO_UUID(organization_id) AS org_id FROM offer_booking
-                WHERE id = UUID_TO_BIN(?) AND email = ?
-                """, (rs, i) -> new BookingRef(UUID.fromString(rs.getString("id")), UUID.fromString(rs.getString("org_id"))),
-                bookingId.toString(), email).stream().findFirst();
+    /** Une de mes réservations (voir {@link #MINE}). */
+    public Optional<BookingRef> myBooking(UUID bookingId, UUID userId, String email) {
+        Object[] mine = mine(userId, email);
+        return jdbc.query("SELECT BIN_TO_UUID(b.id) AS id, BIN_TO_UUID(b.organization_id) AS org_id FROM offer_booking b "
+                        + "WHERE b.id = UUID_TO_BIN(?) AND " + MINE,
+                (rs, i) -> new BookingRef(UUID.fromString(rs.getString("id")), UUID.fromString(rs.getString("org_id"))),
+                bookingId.toString(), mine[0], mine[1], mine[2]).stream().findFirst();
     }
 
     private static ClientBooking clientBooking(ResultSet rs) throws SQLException {

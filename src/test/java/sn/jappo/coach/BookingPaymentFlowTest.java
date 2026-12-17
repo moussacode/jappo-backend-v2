@@ -140,6 +140,8 @@ class BookingPaymentFlowTest extends IntegrationTest {
         // L'email de confirmation porte le reçu et le lien d'annulation ; le coach est prévenu
         var confirmation = mailer.to(email).getLast();
         assertThat(confirmation.body()).contains("15").contains("FCFA").contains("fake_").contains("/reservation/");
+        // Adresse pas encore vérifiée : le billet porte aussi le lien pour la vérifier
+        assertThat(confirmation.body()).contains("/verifier-email?token=");
         assertThat(mailer.to(s.coach().email()).getLast().subject()).contains("Atelier trésorerie");
         JsonNode mine = json(perform(get("/api/v1/me/bookings"), fatou.accessToken(), null, 200)).get("items").get(0);
         assertThat(mine.get("status").asString()).isEqualTo("CONFIRMED");
@@ -236,5 +238,35 @@ class BookingPaymentFlowTest extends IntegrationTest {
                 "{\"token\":\"" + mailer.lastToken(right, "/verifier-email?token=") + "\"}", 200);
         assertThat(json(perform(put("/api/v1/me/email"), aminata.accessToken(), "{\"email\":\"" + uniqueEmail("encore") + "\"}", 409))
                 .get("code").asString()).isEqualTo("EMAIL_VERIFIED");
+    }
+
+    @Test
+    void compte_non_verifie_se_connecte_mais_ne_voit_pas_les_reservations_d_une_autre_adresse() throws Exception {
+        Setup s = setup();
+        // Une réservation prise sans compte (avant l'étape 52) par Khady, qui n'a pas de compte
+        String khady = uniqueEmail("khady");
+        Account booker = quickAccount(uniqueEmail("prise"));
+        JsonNode booked = book(s, booker, s.first(), 201);
+        jdbc.update("UPDATE offer_booking SET user_id = NULL, email = ? WHERE id = UUID_TO_BIN(?)", khady, booked.get("id").asString());
+
+        // Quelqu'un crée un compte avec son adresse : il entre, mais ne voit ni n'annule sa réservation
+        Account intruder = quickAccount(khady);
+        login(khady, PASSWORD);
+        assertThat(json(perform(get("/api/v1/me/bookings"), intruder.accessToken(), null, 200)).get("items")).isEmpty();
+        perform(post("/api/v1/me/bookings/" + booked.get("id").asString() + "/cancel"), intruder.accessToken(), null, 404);
+        pay(intruder, booked, "+221 77 123 45 67", 404);
+        // Ni ne la fait passer sur une autre adresse en « corrigeant » la sienne
+        String elsewhere = uniqueEmail("ailleurs");
+        perform(put("/api/v1/me/email"), intruder.accessToken(), "{\"email\":\"" + elsewhere + "\"}", 200);
+        assertThat(jdbc.queryForObject("SELECT email FROM offer_booking WHERE id = UUID_TO_BIN(?)", String.class,
+                booked.get("id").asString())).isEqualTo(khady);
+        perform(put("/api/v1/me/email"), intruder.accessToken(), "{\"email\":\"" + khady + "\"}", 200);
+
+        // Khady, la vraie, vérifie son adresse (le lien arrive dans sa boîte) : la réservation apparaît
+        perform(post("/api/v1/auth/email/verify"), null,
+                "{\"token\":\"" + mailer.lastToken(khady, "/verifier-email?token=") + "\"}", 200);
+        JsonNode mine = json(perform(get("/api/v1/me/bookings"), login(khady, PASSWORD).accessToken(), null, 200)).get("items");
+        assertThat(mine).hasSize(1);
+        assertThat(mine.get(0).get("id").asString()).isEqualTo(booked.get("id").asString());
     }
 }

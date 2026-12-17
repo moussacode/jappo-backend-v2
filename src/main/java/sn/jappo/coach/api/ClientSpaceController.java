@@ -54,10 +54,12 @@ public class ClientSpaceController {
         return ProfileResponse.of(space.save(CurrentUser.require().id(), body.command()));
     }
 
-    @Operation(summary = "Mes réservations", description = "Celles prises avec mon adresse email, avec ou sans compte.")
+    @Operation(summary = "Mes réservations", description = "Celles prises avec mon compte ; une fois mon adresse vérifiée, "
+            + "aussi celles prises avec elle avant d'avoir un compte.")
     @GetMapping("/bookings")
     public Items<BookingResponse> bookings() {
-        return new Items<>(space.bookings(CurrentUser.require().email()).stream().map(BookingResponse::of).toList());
+        AuthUser me = CurrentUser.require();
+        return new Items<>(space.bookings(me.id(), me.email()).stream().map(BookingResponse::of).toList());
     }
 
     @Operation(summary = "Annuler une de mes réservations", description = "Jusqu'à 24 h avant ; 409 TOO_LATE sinon.")
@@ -65,7 +67,7 @@ public class ClientSpaceController {
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void cancel(@PathVariable UUID id) {
         AuthUser me = CurrentUser.require();
-        space.cancel(id, me.email());
+        space.cancel(id, me.id(), me.email());
     }
 
     @Operation(summary = "Noter une séance passée", description = "Une fois par réservation, après la séance. "

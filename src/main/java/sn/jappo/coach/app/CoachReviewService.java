@@ -68,7 +68,7 @@ public class CoachReviewService {
             throw ApiException.invalid("comment", "TOO_LONG", "error.review.comment", "max", CoachReview.COMMENT_MAX);
         }
         String address = email == null ? "" : email.strip().toLowerCase(Locale.ROOT);
-        Reviewable booking = reads.reviewable(bookingId, address).orElseThrow(ApiException::notFound);
+        Reviewable booking = reads.reviewable(bookingId, userId, address).orElseThrow(ApiException::notFound);
         if (!"CONFIRMED".equals(booking.status()) || booking.slotCancelled()) {
             throw ApiException.conflict("NOT_REVIEWABLE", "error.review.cancelled");
         }

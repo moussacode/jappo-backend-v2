@@ -56,12 +56,14 @@ public class BookingController {
     @PostMapping("/api/v1/me/bookings/{id}/payments")
     @ResponseStatus(HttpStatus.CREATED)
     public PaymentResponse pay(@PathVariable UUID id, @Valid @RequestBody PayRequest body) {
-        return PaymentResponse.of(payments.pay(id, CurrentUser.require().email(), body.method(), body.phone(), body.idempotencyKey()));
+        AuthUser me = CurrentUser.require();
+        return PaymentResponse.of(payments.pay(id, me.id(), me.email(), body.method(), body.phone(), body.idempotencyKey()));
     }
 
     @Operation(summary = "Où en est un de mes paiements", description = "PENDING tant que la personne n'a pas validé sur son téléphone.")
     @GetMapping("/api/v1/me/payments/{id}")
     public PaymentResponse payment(@PathVariable UUID id) {
-        return PaymentResponse.of(payments.status(id, CurrentUser.require().email()));
+        AuthUser me = CurrentUser.require();
+        return PaymentResponse.of(payments.status(id, me.id(), me.email()));
     }
 }

@@ -102,9 +102,9 @@ public class ClientSpaceService {
 
     // ------------------------------------------------------------------ réservations
 
-    public List<MyBooking> bookings(String email) {
+    public List<MyBooking> bookings(UUID userId, String email) {
         Instant now = clock.instant();
-        List<ClientBooking> list = reads.clientBookings(address(email));
+        List<ClientBooking> list = reads.clientBookings(userId, address(email));
         Map<UUID, Integer> ratings = reviews.myRatings(list.stream().map(ClientBooking::id).toList());
         return list.stream().map(b -> {
             Instant until = b.startsAt().minus(OfferBookingService.CANCEL_NOTICE);
@@ -117,8 +117,8 @@ public class ClientSpaceService {
         }).toList();
     }
 
-    public void cancel(UUID bookingId, String email) {
-        bookings.cancelMine(bookingId, address(email));
+    public void cancel(UUID bookingId, UUID userId, String email) {
+        bookings.cancelMine(bookingId, userId, address(email));
     }
 
     // ------------------------------------------------------------------ coachs proposés

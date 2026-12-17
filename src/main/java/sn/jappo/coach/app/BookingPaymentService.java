@@ -71,7 +71,7 @@ public class BookingPaymentService {
      * Démarre le paiement d'une de mes réservations en attente. Un paiement déjà en cours est rendu tel
      * quel (pas deux demandes sur le téléphone). 409 ALREADY_PAID, HOLD_EXPIRED ou NOT_PAYABLE.
      */
-    public PaymentView pay(UUID bookingId, String email, BookingPayment.Method method, String rawPhone, String idempotencyKey) {
+    public PaymentView pay(UUID bookingId, UUID userId, String email, BookingPayment.Method method, String rawPhone, String idempotencyKey) {
         String address = email == null ? "" : email.strip().toLowerCase(Locale.ROOT);
         rateLimiter.check("booking-payment:" + address, 20, Duration.ofHours(1));
         if (idempotencyKey == null || !KEY.matcher(idempotencyKey).matches()) {
@@ -82,7 +82,7 @@ public class BookingPaymentService {
         if (method == BookingPayment.Method.MOBILE_MONEY && (phone == null || !PHONE.matcher(phone).matches())) {
             throw ApiException.invalid("phone", "INVALID", "error.payment.phone");
         }
-        CoachReads.BookingRef ref = reads.bookingOfEmail(bookingId, address).orElseThrow(ApiException::notFound);
+        CoachReads.BookingRef ref = reads.myBooking(bookingId, userId, address).orElseThrow(ApiException::notFound);
         try {
             return bookingService.inSpace(ref.organizationId(), () -> start(ref.id(), method, phone, idempotencyKey));
         } catch (DataIntegrityViolationException e) {
@@ -111,9 +111,9 @@ public class BookingPaymentService {
     }
 
     /** Où en est un de mes paiements (l'écran demande toutes les deux secondes). */
-    public PaymentView status(UUID paymentId, String email) {
+    public PaymentView status(UUID paymentId, UUID userId, String email) {
         String address = email == null ? "" : email.strip().toLowerCase(Locale.ROOT);
-        PaymentReads.PaymentRef ref = paymentReads.paymentOfEmail(paymentId, address).orElseThrow(ApiException::notFound);
+        PaymentReads.PaymentRef ref = paymentReads.myPayment(paymentId, userId, address).orElseThrow(ApiException::notFound);
         return bookingService.inSpace(ref.organizationId(), () -> view(payments.findById(ref.id()).orElseThrow(ApiException::notFound)));
     }
 

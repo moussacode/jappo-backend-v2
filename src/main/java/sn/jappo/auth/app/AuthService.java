@@ -34,7 +34,7 @@ import sn.jappo.shared.mail.MailText;
  * non (pas d'énumération des comptes).
  */
 @Service
-public class AuthService {
+public class AuthService implements sn.jappo.shared.security.VerificationLinks {
 
     public record ClientInfo(String ip, String userAgent) {
     }
@@ -69,6 +69,13 @@ public class AuthService {
     @org.springframework.beans.factory.annotation.Autowired
     void setEvents(ApplicationEventPublisher events) {
         this.events = events;
+    }
+
+    private AccountMemberships memberships;
+
+    @org.springframework.beans.factory.annotation.Autowired
+    void setMemberships(AccountMemberships memberships) {
+        this.memberships = memberships;
     }
 
     public AuthService(UserAccountRepository users, OneTimeTokenRepository oneTimeTokens, RefreshTokenService refreshTokens,
@@ -119,10 +126,11 @@ public class AuthService {
      * Inscription dans une réservation (étape 52) : le compte est créé et la session ouverte tout de
      * suite, sans attendre la vérification de l'adresse (le lien part par email). Contrairement à
      * l'inscription classique, une adresse déjà connue est signalée (409 ACCOUNT_EXISTS), pour proposer
-     * de se connecter à la place : les essais sont limités par IP.
+     * de se connecter à la place : les essais sont limités par IP, plus largement que l'inscription
+     * classique (au Sénégal, beaucoup sortent par la même adresse IP : réseau mobile, cybercafé).
      */
     public Session registerAndOpen(NewAccount account, ClientInfo client) {
-        rateLimiter.check("signup:ip:" + client.ip(), 5, Duration.ofHours(1));
+        rateLimiter.check("quick-signup:ip:" + client.ip(), 20, Duration.ofHours(1));
         String email = UserAccount.normalizeEmail(account.email());
         passwordPolicy.check(account.password(), email);
         if (users.existsByEmail(email)) throw ApiException.conflict("ACCOUNT_EXISTS", "error.auth.accountExists");
@@ -178,7 +186,10 @@ public class AuthService {
         if (user == null || user.getPasswordHash() == null || !matches) {
             throw ApiException.unauthenticated("error.auth.badCredentials");
         }
-        if (user.getEmailVerifiedAt() == null) {
+        // Adresse pas encore vérifiée : un particulier (compte créé en réservant, sans structure) entre quand
+        // même, comme sur Preply ; ce qui exige l'adresse attend sa vérification (CoachReads.MINE). Une
+        // structure, elle, la vérifie d'abord.
+        if (user.getEmailVerifiedAt() == null && !memberships.activeMemberships(user.getId()).isEmpty()) {
             throw new ApiException(org.springframework.http.HttpStatus.FORBIDDEN, "EMAIL_NOT_VERIFIED",
                     "error.auth.emailNotVerified");
         }
@@ -310,6 +321,16 @@ public class AuthService {
         user.recordLogin(clock.instant());
         RefreshTokenService.Issued refresh = refreshTokens.issue(user.getId(), client.userAgent(), client.ip());
         return new Session(jwt.issue(user.getId(), user.getTokenVersion()), jwt.ttl().toSeconds(), refresh, user.getId());
+    }
+
+    /** Sa propre transaction : souvent appelée juste après la validation d'une autre (envoi du billet). */
+    @Override
+    @Transactional(propagation = org.springframework.transaction.annotation.Propagation.REQUIRES_NEW)
+    public String verificationLink(UUID userId) {
+        return users.findById(userId).filter(u -> u.isActive() && u.getEmailVerifiedAt() == null)
+                .map(u -> properties.frontendUrl() + "/verifier-email?token="
+                        + createOneTimeToken(u.getId(), OneTimeToken.Purpose.EMAIL_VERIFICATION, VERIFICATION_TTL))
+                .orElse(null);
     }
 
     private void sendVerification(UserAccount user) {

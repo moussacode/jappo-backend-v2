@@ -16,6 +16,12 @@ public final class MailText {
         return hello(language, name) + "\n\n" + Messages.in(language, key, params) + "\n\n" + Messages.in(language, "mail.signature");
     }
 
+    /** Comme {@link #body}, avec un paragraphe de plus avant la signature (null : aucun). */
+    public static String bodyWith(String language, String name, String extra, String key, Object... params) {
+        String more = extra == null || extra.isBlank() ? "" : "\n\n" + extra;
+        return hello(language, name) + "\n\n" + Messages.in(language, key, params) + more + "\n\n" + Messages.in(language, "mail.signature");
+    }
+
     public static String hello(String language, String name) {
         return name == null || name.isBlank() ? Messages.in(language, "mail.hello") : Messages.in(language, "mail.helloName", "name", name);
     }

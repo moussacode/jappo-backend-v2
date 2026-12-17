@@ -223,7 +223,7 @@ Sauf indication, les chemins commencent par `/api/v1/orgs/{orgId}`. Dans la colo
 | POST | `/auth/signup` | P | Créer son compte **et** sa structure (devient admin) |
 | POST | `/auth/login` | P | Connexion email + mot de passe ; renvoie le jeton d'accès, pose le cookie |
 | POST | `/auth/google` | P | Connexion Google ; `{idToken, create?}` : avec `create: true` (réservation), le compte est créé s'il n'existe pas |
-| POST | `/auth/quick-signup` | P, 5 par heure et par IP | Créer son compte dans une réservation (étape 52) : `{firstName, lastName, email, password}` ; la session s'ouvre sans attendre la vérification de l'adresse (lien envoyé). 409 `ACCOUNT_EXISTS` : se connecter |
+| POST | `/auth/quick-signup` | P, 20 par heure et par IP | Créer son compte dans une réservation (étape 52) : `{firstName, lastName, email, password}` ; la session s'ouvre sans attendre la vérification de l'adresse (lien envoyé). 409 `ACCOUNT_EXISTS` : se connecter |
 | POST | `/auth/refresh` | P (cookie) | Nouveau jeton d'accès, rotation du cookie |
 | POST | `/auth/logout` | U | Révoque la famille du jeton de renouvellement |
 | POST | `/auth/logout-everywhere` | U | Incrémente `tokenVersion` |

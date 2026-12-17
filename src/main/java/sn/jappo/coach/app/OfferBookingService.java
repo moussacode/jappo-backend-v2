@@ -64,7 +64,7 @@ public class OfferBookingService {
                               String email, String offerSlug, String offerTitle, CoachOffer.Kind kind, boolean online,
                               String location, Instant startsAt, Instant endsAt, Instant cancellableUntil,
                               boolean cancellable, String coachName, String locale, String cancelToken,
-                              Integer amount, String currency, Instant holdUntil, Instant paidAt) {
+                              Integer amount, String currency, Instant holdUntil, Instant paidAt, UUID userId) {
     }
 
     /** Une réservation vue du coach, avec la date du créneau. */
@@ -82,6 +82,12 @@ public class OfferBookingService {
     private final AppProperties properties;
     private final TransactionTemplate transaction;
     private final Clock clock;
+    private sn.jappo.shared.security.VerificationLinks verificationLinks;
+
+    @org.springframework.beans.factory.annotation.Autowired
+    void setVerificationLinks(sn.jappo.shared.security.VerificationLinks verificationLinks) {
+        this.verificationLinks = verificationLinks;
+    }
 
     public OfferBookingService(OfferBookingRepository bookings, BookingPaymentRepository payments, OfferSlotRepository slots, CoachOfferRepository offers,
                                CoachReads reads, OrganizationService organizations, Mailer mailer, RateLimiter rateLimiter,
@@ -158,11 +164,11 @@ public class OfferBookingService {
         return cancelByBooker(ref(token));
     }
 
-    /** Annulation depuis l'espace de la personne inscrite : la réservation a été prise avec son adresse. */
-    public BookingView cancelMine(UUID bookingId, String email) {
+    /** Annulation depuis l'espace de la personne inscrite : une de ses réservations (CoachReads.MINE). */
+    public BookingView cancelMine(UUID bookingId, UUID userId, String email) {
         rateLimiter.check("offer-booking-cancel:" + email, 20, Duration.ofHours(1));
         String address = email == null ? "" : email.strip().toLowerCase(Locale.ROOT);
-        return cancelByBooker(reads.bookingOfEmail(bookingId, address).orElseThrow(ApiException::notFound));
+        return cancelByBooker(reads.myBooking(bookingId, userId, address).orElseThrow(ApiException::notFound));
     }
 
     private BookingView cancelByBooker(CoachReads.BookingRef ref) {
@@ -292,13 +298,16 @@ public class OfferBookingService {
         String lang = langOf(v);
         Moment when = Moment.of(v.startsAt(), zone, "dayTime");
         Text where = v.online() ? Text.of("mail.booking.online") : Text.of("mail.booking.place", "place", v.location());
+        // Adresse du compte pas encore vérifiée : le billet porte le lien (on l'ouvre forcément).
+        String link = v.userId() == null ? null : verificationLinks.verificationLink(v.userId());
+        String verify = link == null ? null : Messages.in(lang, "mail.booking.verify", "link", link);
         if (paymentRef == null) {
             mailer.send(v.email(), Messages.in(lang, "mail.booking.subject", "title", v.offerTitle()),
-                    MailText.body(lang, v.name(), "mail.booking.body", "coach", v.coachName(), "title", v.offerTitle(),
+                    MailText.bodyWith(lang, v.name(), verify, "mail.booking.body", "coach", v.coachName(), "title", v.offerTitle(),
                             "when", when, "where", where, "url", properties.frontendUrl(), "token", v.cancelToken()));
         } else {
             mailer.send(v.email(), Messages.in(lang, "mail.booking.subject", "title", v.offerTitle()),
-                    MailText.body(lang, v.name(), "mail.booking.paidBody", "coach", v.coachName(), "title", v.offerTitle(),
+                    MailText.bodyWith(lang, v.name(), verify, "mail.booking.paidBody", "coach", v.coachName(), "title", v.offerTitle(),
                             "when", when, "where", where, "url", properties.frontendUrl(), "token", v.cancelToken(),
                             "amount", Money.label(v.amount(), v.currency(), lang), "ref", paymentRef));
         }
@@ -342,7 +351,7 @@ public class OfferBookingService {
         return new BookingView(b.getId(), b.getStatus(), b.getCancelledBy(), b.getName(), b.getEmail(), offer.getSlug(),
                 offer.getTitle(), offer.getKind(), offer.isOnline(), offer.getLocation(), slot.getStartsAt(), slot.getEndsAt(),
                 until, b.isConfirmed() && clock.instant().isBefore(until), coachName, b.getLocale(), token,
-                b.getAmount(), b.getCurrency(), b.getHoldUntil(), b.getPaidAt());
+                b.getAmount(), b.getCurrency(), b.getHoldUntil(), b.getPaidAt(), b.getUserId());
     }
 
     OfferBooking.Booker clean(OfferBooking.Booker raw) {

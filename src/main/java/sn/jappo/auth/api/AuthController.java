@@ -51,7 +51,7 @@ public class AuthController {
         return session(auth.loginWithGoogle(body.idToken(), client(request), Boolean.TRUE.equals(body.create())));
     }
 
-    @Operation(summary = "Créer son compte dans une réservation", description = "Public, 5 par heure et par IP. "
+    @Operation(summary = "Créer son compte dans une réservation", description = "Public, 20 par heure et par IP. "
             + "Ouvre la session sans attendre la vérification de l'adresse (lien envoyé par email). 409 ACCOUNT_EXISTS : se connecter.")
     @PostMapping("/quick-signup")
     public ResponseEntity<SessionResponse> quickSignup(@Valid @RequestBody QuickSignupRequest body, HttpServletRequest request) {

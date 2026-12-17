@@ -71,17 +71,17 @@ public class ReviewReads {
                 rs.getTimestamp("created_at").toInstant(), rs.getString("title")), organizationId.toString(), limit);
     }
 
-    /** La réservation, si elle a été prise avec cette adresse. */
-    public Optional<Reviewable> reviewable(UUID bookingId, String email) {
+    /** Une de mes réservations (voir {@link CoachReads#MINE}). */
+    public Optional<Reviewable> reviewable(UUID bookingId, UUID userId, String email) {
+        Object[] mine = CoachReads.mine(userId, email);
         return jdbc.query("""
                 SELECT BIN_TO_UUID(b.id) AS id, BIN_TO_UUID(b.organization_id) AS org_id, b.status,
                   s.cancelled_at IS NOT NULL AS slot_cancelled, s.ends_at, f.title,
                   EXISTS (SELECT 1 FROM coach_review r WHERE r.booking_id = b.id) AS reviewed
                 FROM offer_booking b JOIN offer_slot s ON s.id = b.slot_id JOIN coach_offer f ON f.id = b.offer_id
-                WHERE b.id = UUID_TO_BIN(?) AND b.email = ?
-                """, (rs, i) -> new Reviewable(UUID.fromString(rs.getString("id")), UUID.fromString(rs.getString("org_id")),
+                WHERE b.id = UUID_TO_BIN(?) AND """ + CoachReads.MINE, (rs, i) -> new Reviewable(UUID.fromString(rs.getString("id")), UUID.fromString(rs.getString("org_id")),
                 rs.getString("status"), rs.getBoolean("slot_cancelled"), rs.getTimestamp("ends_at").toInstant(),
-                rs.getBoolean("reviewed"), rs.getString("title")), bookingId.toString(), email).stream().findFirst();
+                rs.getBoolean("reviewed"), rs.getString("title")), bookingId.toString(), mine[0], mine[1], mine[2]).stream().findFirst();
     }
 
     /** La note laissée sur chacune de ces réservations (clé : réservation). */
