@@ -237,6 +237,9 @@ Sauf indication, les chemins commencent par `/api/v1/orgs/{orgId}`. Dans la colo
 | PATCH | `/me` | U | Nom, prénom, langue (`locale` : `fr`, `en`, `wo` ou `zdj`) ; null : inchangé |
 | PUT | `/me/email` | U | `{email}` : corrige une adresse **pas encore vérifiée** (faute de frappe à la réservation). Les réservations suivent, le lien de vérification et les confirmations des séances à venir repartent à la nouvelle adresse (nouveau lien d'annulation). 409 `EMAIL_VERIFIED` ou `EMAIL_TAKEN` |
 | POST | `/me/password` | U | Changer de mot de passe (ancien requis) ; révoque les autres sessions |
+| PUT | `/me/photo` | U | Photo de profil (multipart `file`) : PNG, JPEG ou WebP lu sur le contenu, 1 Mo au plus (le navigateur l'envoie recadrée au carré, 320 px). La même dans toutes ses structures. 422 `IMAGE`, 413 |
+| DELETE | `/me/photo` | U | Retirer sa photo |
+| GET | `/me/photo` | U | Sa photo ; 204 s'il n'y en a pas. `MeResponse.photoVersion` (date en ms) sert de version |
 | GET, PUT | `/me/notification-preferences` | U | Préférences par type d'événement |
 | GET | `/document-templates` | U | Modèles de documents (BMC, business plan, pitch deck) et leur définition |
 | GET | `/plans` | P | Plans d'abonnement publics |
@@ -254,6 +257,7 @@ Sauf indication, les chemins commencent par `/api/v1/orgs/{orgId}`. Dans la colo
 | GET | `/alert-preview` | A | Effet des seuils : jours dans l'étape de chaque projet en cours, jours d'attente de chaque livrable rendu (cohortes en cours) |
 | GET | `/members` | A ; C (coachs, et entrepreneurs de ses cohortes) | Liste paginée, filtres `role`, `q`, `cohortId` ; tri `name`, `joinedAt` |
 | GET | `/members/{id}` | A ; C (même périmètre) | Membre, ses cohortes et projets |
+| GET | `/members/{id}/photo` | Tout membre | Photo de profil de la personne ; 204 si elle n'en a pas, 404 hors de la structure |
 | PATCH | `/members/{id}` | A | Changer le rôle (refusé si c'est le dernier admin) |
 | DELETE | `/members/{id}` | A | Retirer (`removed_at`), ou supprimer s'il n'a aucun historique |
 | GET | `/invitations` | A ; C·c | Invitations, filtres `status`, `cohortId` |

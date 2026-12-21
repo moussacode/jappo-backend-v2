@@ -4,7 +4,10 @@ import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import org.springframework.data.domain.Sort;
+import org.springframework.core.io.InputStreamResource;
 import org.springframework.http.ResponseEntity;
+import sn.jappo.auth.api.PhotoResponses;
+import sn.jappo.auth.app.AccountPhotoService;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
@@ -35,9 +38,18 @@ public class MemberController {
     private static final Map<String, String> SORTS = Map.of("joinedAt", "joinedAt", "role", "role");
 
     private final MemberService members;
+    private final AccountPhotoService photos;
 
-    public MemberController(MemberService members) {
+    public MemberController(MemberService members, AccountPhotoService photos) {
         this.members = members;
+        this.photos = photos;
+    }
+
+    @Operation(summary = "Photo d'un membre", description = "Tout membre de la structure. 204 si la personne n'a pas de photo.")
+    @Authorize(Action.ORGANIZATION_VIEW)
+    @GetMapping("/{memberId}/photo")
+    public ResponseEntity<InputStreamResource> photo(@PathVariable UUID orgId, @PathVariable UUID memberId) {
+        return PhotoResponses.of(photos.open(members.userIdOf(memberId)));
     }
 
     @Operation(summary = "Liste des membres", description = "Admin : tous. Coach : l'équipe (admins et coachs). Tri : joinedAt, role.")

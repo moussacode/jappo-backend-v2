@@ -42,6 +42,16 @@ public class UserAccount extends BaseEntity {
     @Column(nullable = false, length = 10)
     private String locale = "fr";
 
+    /** Photo de profil : clé dans le stockage de fichiers, type détecté, date (sert de version). */
+    @Column(name = "photo_key", length = 120)
+    private String photoKey;
+
+    @Column(name = "photo_type", length = 30)
+    private String photoType;
+
+    @Column(name = "photo_updated_at")
+    private Instant photoUpdatedAt;
+
     @Column(name = "token_version", nullable = false)
     private int tokenVersion;
 
@@ -101,6 +111,20 @@ public class UserAccount extends BaseEntity {
         this.locale = locale;
     }
 
+    /** Nouvelle photo ; renvoie la clé de l'ancienne (à effacer du stockage), ou null. */
+    public String setPhoto(String key, String type, Instant at) {
+        String previous = photoKey;
+        this.photoKey = key;
+        this.photoType = type;
+        this.photoUpdatedAt = at;
+        return previous;
+    }
+
+    /** Retire la photo ; renvoie la clé à effacer du stockage, ou null. */
+    public String clearPhoto() {
+        return setPhoto(null, null, null);
+    }
+
     public void promoteToSuperAdmin() {
         this.platformRole = PlatformRole.SUPER_ADMIN;
     }
@@ -134,4 +158,7 @@ public class UserAccount extends BaseEntity {
     public int getTokenVersion() { return tokenVersion; }
     public Instant getLastLoginAt() { return lastLoginAt; }
     public Instant getDisabledAt() { return disabledAt; }
+    public String getPhotoKey() { return photoKey; }
+    public String getPhotoType() { return photoType; }
+    public Instant getPhotoUpdatedAt() { return photoUpdatedAt; }
 }

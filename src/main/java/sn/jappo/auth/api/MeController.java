@@ -6,18 +6,24 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.ResponseEntity;
+import org.springframework.core.io.InputStreamResource;
+import org.springframework.http.MediaType;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.multipart.MultipartFile;
 import sn.jappo.auth.api.dto.AuthDtos.ChangePasswordRequest;
 import sn.jappo.auth.api.dto.AuthDtos.EmailRequest;
 import sn.jappo.auth.api.dto.AuthDtos.MeResponse;
 import sn.jappo.auth.api.dto.AuthDtos.SessionResponse;
 import sn.jappo.auth.api.dto.AuthDtos.UpdateMeRequest;
+import sn.jappo.auth.app.AccountPhotoService;
 import sn.jappo.auth.app.AuthService;
 import sn.jappo.auth.app.MeService;
 import sn.jappo.auth.domain.UserAccount;
@@ -34,11 +40,36 @@ public class MeController {
     private final MeService me;
     private final AuthService auth;
     private final RefreshCookie cookie;
+    private final AccountPhotoService photos;
 
-    public MeController(MeService me, AuthService auth, RefreshCookie cookie) {
+    public MeController(MeService me, AuthService auth, RefreshCookie cookie, AccountPhotoService photos) {
         this.me = me;
         this.auth = auth;
         this.cookie = cookie;
+        this.photos = photos;
+    }
+
+    @Operation(summary = "Changer sa photo", description = "Image PNG, JPEG ou WebP, 1 Mo au plus (le navigateur l'envoie "
+            + "recadrée et réduite). La même photo dans toutes ses structures.")
+    @PutMapping(path = "/photo", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    public MeResponse setPhoto(@RequestParam("file") MultipartFile file) {
+        UUID userId = CurrentUser.require().id();
+        photos.set(userId, file);
+        return MeResponse.of(me.me(userId));
+    }
+
+    @Operation(summary = "Retirer sa photo")
+    @DeleteMapping("/photo")
+    public MeResponse removePhoto() {
+        UUID userId = CurrentUser.require().id();
+        photos.remove(userId);
+        return MeResponse.of(me.me(userId));
+    }
+
+    @Operation(summary = "Sa photo", description = "204 s'il n'y en a pas.")
+    @GetMapping("/photo")
+    public ResponseEntity<InputStreamResource> photo() {
+        return PhotoResponses.of(photos.open(CurrentUser.require().id()));
     }
 
     @Operation(summary = "Profil et structures de la personne connectée")

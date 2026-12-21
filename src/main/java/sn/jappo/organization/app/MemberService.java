@@ -52,6 +52,15 @@ public class MemberService {
         return page.map(m -> new MemberView(m, accounts.get(m.getUserId())));
     }
 
+    /**
+     * La personne derrière un membre de la structure (pour sa photo) : tout membre voit les
+     * autres, comme leur nom sur un projet ou dans une conversation. Hors de la structure : 404.
+     */
+    @Transactional(readOnly = true)
+    public UUID userIdOf(UUID memberId) {
+        return members.findById(memberId).map(Member::getUserId).orElseThrow(ApiException::notFound);
+    }
+
     @Transactional(readOnly = true)
     public MemberView get(CurrentMember current, UUID memberId) {
         Member member = members.findById(memberId)
